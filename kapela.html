@@ -36,8 +36,12 @@ body.one header{display:none}
 .mem.add{padding:0 18px;font-weight:700}
 #trans{display:flex;gap:14px;align-items:center;justify-content:center;flex-wrap:wrap;background:var(--deep);border-radius:28px;padding:6px 18px 6px 6px;justify-self:center;max-width:100%}
 #trans label{display:flex;align-items:center;gap:8px;font-size:14px;color:var(--soft)}#trans input{width:104px}
-#osa{width:min(100%,1120px);height:154px;justify-self:center;border-radius:14px;background:var(--deep);touch-action:none;cursor:ew-resize;display:block}
+#osa{width:min(100%,1120px);height:172px;justify-self:center;border-radius:14px;background:var(--deep);touch-action:none;cursor:ew-resize;display:block}
 #trans select{width:92px;height:40px}
+#vCam{width:220px;border-radius:22px;border:0;padding-left:18px;font-size:15px}
+#tma{position:absolute;inset:0;background:#000;opacity:0;pointer-events:none}
+#konec{display:none;position:absolute;right:20px;top:20px;opacity:0}#konec.v,#konec:focus-visible{opacity:1}
+body.klip #app{grid-template:minmax(0,1fr)/minmax(0,1fr)}.klip #panel,.klip header,.klip .views,.klip #dock{display:none}.klip #konec{display:block}.klip #gl{cursor:default}
 #panel{background:var(--pan);display:flex;flex-direction:column;overflow:hidden}
 #tabs{display:grid;grid-template-columns:1fr 1fr;gap:6px;padding:14px 18px 10px}
 #tabs button{min-height:44px;border-radius:12px;background:var(--deep);font-weight:700;color:var(--soft)}#tabs [aria-selected=true]{background:var(--org);color:#2a1202}
@@ -67,7 +71,7 @@ input[type=checkbox]{width:24px;height:24px;accent-color:var(--org);justify-self
 @media(max-width:860px){#app{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,58%) minmax(0,42%)}header{left:16px;top:12px;right:16px}header p{display:none}
  .views{top:auto;right:auto;left:12px;top:48px;max-width:none;justify-content:flex-start;gap:6px}.views .btn{padding:0 12px;font-size:14px}
  #dock{padding:8px 10px 10px;gap:6px}#band{justify-content:flex-start}.mem{height:52px}.mem canvas{width:44px;height:44px}#trans{gap:8px;padding:4px 12px 4px 4px;flex-wrap:nowrap}#trans input{width:64px}#trans label span{display:none}
- #osa{height:128px}.rec #band{display:none}.rec #app{grid-template-rows:minmax(0,68%) minmax(0,32%)}#trans select{width:84px;padding:0 26px 0 10px}
+ #osa{height:142px}.rec #band{display:none}.rec header{display:none}.rec .views{top:10px;left:10px;right:10px;gap:6px;flex-wrap:nowrap}.rec .views .btn{padding:0 12px;font-size:14px}.rec #vCam{width:auto;flex:1;min-width:0;font-size:14px;padding:0 28px 0 14px}.rec #vSolo{display:none}.rec #app{grid-template-rows:minmax(0,68%) minmax(0,32%)}#trans select{width:84px;padding:0 26px 0 10px}
  #trans .btn{padding:0 12px;font-size:14px;white-space:nowrap}}
 </style>
 </head>
@@ -78,6 +82,8 @@ input[type=checkbox]{width:24px;height:24px;accent-color:var(--org);justify-self
     <header><h1 id="title">Generátor kapely</h1><p id="sub">Klikněte na postavu a upravte ji. Pohyb i zvuk řídí stejné noty.</p></header>
     <div class="views">
       <button class="btn" id="vAll" aria-pressed="true">Celá kapela</button>
+      <button class="btn main" id="vKlip" hidden>Přehrát klip</button>
+      <select id="vCam" aria-label="Kamera" hidden></select>
       <button class="btn" id="vDir" aria-pressed="false">Střih kamer</button>
       <button class="btn" id="vSolo" aria-pressed="false">Skrýt ostatní</button>
     </div>
@@ -92,6 +98,7 @@ input[type=checkbox]{width:24px;height:24px;accent-color:var(--org);justify-self
         <label for="vol"><span>Hlasitost</span><input id="vol" type="range" min="0" max="1" step=".01" value=".7"></label>
       </div>
     </div>
+    <div id="tma"></div><button class="btn" id="konec">Ukončit klip</button>
     <div id="toast" role="status" hidden></div>
     <div id="load"><strong>Kapela se připravuje</strong><i></i><span id="loadT">Stavím pódium</span></div>
   </main>
@@ -3495,7 +3502,9 @@ function polygonize(field,box,h){
   return{pos,nor:N,idx:I,n}}
 
 /* geometrie dílu: barva, UV, zastínění záhybů a váhy kostí v jednom průchodu */
-function piece(field,box,h,{color,weights,uv,ao=1,chart}){
+function piece(field,box,h,{color,weights,uv,ao=1,chart,soft}){
+  /* soft: barva zprůměrovaná přes jednu buňku sítě, aby hranice barev nebyla zubatá */
+  if(soft){const c0=color,e=h*.8,O=[[e,0,0],[-e,0,0],[0,e,0],[0,-e,0],[0,0,e],[0,0,-e]];color=(x,y,z,...n)=>{const s=[...c0(x,y,z,...n)];for(const o of O){const c=c0(x+o[0],y+o[1],z+o[2],...n);for(let i=0;i<3;i++)s[i]+=c[i]}return s.map(v=>v/7)}}
   const m=polygonize(field,box,h),{pos,nor,n}=m;let {idx}=m;
   const col=new Float32Array(n*3),UV=uv?new Float32Array(n*2):null,si=new Uint16Array(n*4),sw=new Float32Array(n*4);
   for(let i=0;i<n;i++){const x=pos[i*3],y=pos[i*3+1],z=pos[i*3+2],a=nor[i*3],b=nor[i*3+1],c=nor[i*3+2];
@@ -3811,7 +3820,7 @@ function buildCharacter(P,q=1){
   if(P.top==='overal'){const s=shell(.007,{len:.47,puff:.006,bell:.1});
     torsoTop=(x,y,z)=>{const X=Math.abs(x);let d=smax(s(x,y,z),hem-y,.02);
       d=smax(d,-Math.max(X*.92-(y-1.27)*.42,-z),.008);d=smax(d,-(ell([0,1.5,-.02],[.075,.05,.09])(x,y,z)),.008);return smax(d,y-1.47,.006)};
-    put('Overal',piece(torsoTop,topBox,res(.0078),{color:(x,y,z)=>{const X=Math.abs(x);const v=X*.92-(y-1.27)*.42;const q=Math.max(z>0&&y>1.22?sst(.02,.01,v):0,sst(.44,.45,al(X,y)));return q?blend(W1,col2.map((c,i)=>Math.min(3,c/Math.max(.02,lin(P.topCol)[i]))),q):W1},weights:wBody,uv:chestUV,chart:1}),clothM)}
+    put('Overal',piece(torsoTop,topBox,res(.0078,1.15),{color:(x,y,z)=>{const X=Math.abs(x);const v=X*.92-(y-1.27)*.42;const q=Math.max(z>0&&y>1.22?sst(.02,.01,v):0,sst(.44,.45,al(X,y)));return q?blend(W1,col2.map((c,i)=>Math.min(3,c/Math.max(.02,lin(P.topCol)[i]))),q):W1},weights:wBody,uv:chestUV,chart:1,soft:1}),clothM)}
   /* vrchní vrstva: bunda / vesta */
   if(P.top==='bunda'||P.top==='vesta'){const bu=P.top==='bunda',s=shell(.021,bu?{len:.475,puff:.015,loose:.004}:{loose:.008}),ah=ell([.2,1.4,0],[.075,.125,.22]);
     const op=(X,y,z)=>Math.max(X-(bu?.035+.05*sst(1.05,1.42,y):.07),-z);
@@ -3848,7 +3857,7 @@ function buildCharacter(P,q=1){
   const plan=(X,z)=>{const e=ell([bx+.004,0,.02],[.05,.05,.142]);return e(X,0,z)};
   const shoe=(x,y,z)=>{const X=Math.abs(x);let d=smin(smin(heel(X,y,z),ball(X,y,z),.03),inst(X,y,z),.03);d=smin(d,shaft(X,y,z),.02);
     let s=smax(plan(X,z),y-.022,.004);if(!ten)s=smax(s,-smax(y-.016,Math.abs(z+.0)-.028,.004),.003);d=smin(d,s,.003);return Math.max(d,-y+.001,y-(ten?.125:.235))};
-  put('Boty',piece(shoe,[-.215,-.012,-.12,.215,.26,.19],res(.0066),{color:(x,y,z)=>y<.022?sole:ten&&(z>.11||(z>.02&&z<.1&&Math.abs(Math.abs(x)-bx)<.02&&y>.05&&Math.sin(z*330)>.1))?[.85,.83,.76]:sc,weights:wBody,ao:.4}),std({roughness:ten?.8:.3}));
+  put('Boty',piece(shoe,[-.215,-.012,-.12,.215,.26,.19],res(.0066),{color:(x,y,z)=>y<.022?sole:ten&&(z>.11||(z>.02&&z<.1&&Math.abs(Math.abs(x)-bx)<.02&&y>.05&&Math.sin(z*330)>.1))?[.85,.83,.76]:sc,weights:wBody,ao:.4,soft:1}),std({roughness:ten?.8:.3}));
 
   /* vlasy a vousy */
   const af=P.hair==='afro',hairM=std({map:T.hairM,normalMap:T.hairN,normalScale:new THREE.Vector2(af?.25:.8,af?.25:.8),roughness:af?.85:.5});
@@ -3905,6 +3914,8 @@ function buildCharacter(P,q=1){
   const arc=(bone,y,r)=>{const pts=[];for(let i=0;i<=16;i++){const a=mix(-78,78,i/16)*DEG;pts.push(new THREE.Vector3(Math.sin(a)*r*hs,0,Math.cos(a)*r*1.1*hs))}
     const g=new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts),20,.0036*hs,6);g.scale(1,1.25,1);const m=rigid(bone,g,tm,'Zuby');at(m,bone,hl(0,y,.0605));m.castShadow=false};
   arc('Head',-.0605,.0215);arc('Jaw',-.0705,.0205);
+  /* dutina ústní: tmavá stěna viditelná jen zevnitř, aby otevřenou pusou neprosvítaly vlasy */
+  {const g=new THREE.SphereGeometry(1,20,14),ix=[...g.index.array];for(let i=0;i<ix.length;i+=3)[ix[i],ix[i+1]]=[ix[i+1],ix[i]];g.setIndex(ix);g.attributes.normal.array.forEach((v,i,a)=>a[i]=-v);const m=rigid('Head',g,new THREE.MeshStandardMaterial({color:'#4a1416',roughness:.8}),'Dutina');m.scale.set(.034*hs,.036*hs,.04*hs);at(m,'Head',hl(0,-.078,.032));m.castShadow=false}
   {const m=rigid('Jaw',new THREE.SphereGeometry(1,16,10),new THREE.MeshStandardMaterial({color:'#b04a4c',roughness:.4}),'Jazyk');m.scale.set(.015*hs,.0045*hs,.024*hs);at(m,'Jaw',hl(0,-.0735,.055))}
 
   /* brýle, klobouk, čelenka, náušnice */
@@ -3964,7 +3975,7 @@ function makeGuitar(kind,color,bass){
   const ns=bass?4:6,sp=(bass?.032:.034)/(ns-1);
   for(let i=0;i<ns;i++){const y=(i-(ns-1)/2)*sp,z=T/2+.0165;tube(g,[br,y*1.35,z],[nut,y,z],bass?.0011:.0007,M3.string).castShadow=false;
     const one=kind==='strat'||bass,px=nut+.03+(one?i*(bass?.04:.022):(i%3)*.036),py=one?.03:(i<3?.03:-.03);tube(g,[nut,y,z-.002],[px,py*.75,z-.011],.0007,M3.string).castShadow=false;
-    msh(g,cyl(.005,.012,12),M3.chrome,[px,py*.75,T/2+.004],[PI/2,0,0]);msh(g,box(.012,bass?.03:.02,.008),M3.chrome,[px,py>0?(bass?.066:.063):-.06,T/2-.005])}
+    msh(g,cyl(.005,.012,12),M3.chrome,[px,py*.75,T/2+.004],[PI/2,0,0]);msh(g,box(.012,bass?.03:.02,.008),M3.chrome,[px,py>0?(bass?.066:.063):-.06,T/2-.005]);const kn=py>0?(bass?.066:.063):-.06;msh(g,cyl(.0022,Math.abs(kn)-.02,8),M3.chrome,[px,(kn+Math.sign(kn)*.02)/2,T/2-.005])}
   for(const x of bass?[0.0]:kind==='strat'?[-.05,0,.05]:[-.04,.045]){msh(g,box(bass?.05:kind==='strat'?.018:.036,.072,.012),kind==='strat'?M3.cream:M3.black,[x,0,T/2+.004]);for(let i=0;i<ns;i++)msh(g,cyl(.0032,.002,10),M3.chrome,[x,(i-(ns-1)/2)*.0105,T/2+.011],[PI/2,0,0]).castShadow=false}
   msh(g,box(.028,.078,.012),M3.chrome,[br,0,T/2+.005]);
   for(const p of out?[[-.09,-.075],[-.125,-.05],[-.05,-.085]]:[[-.17,-.115],[-.205,-.137]])msh(g,cyl(.011,.014,20,.0125),out?M3.cream:M3.black,[p[0],p[1],T/2+.007],[PI/2,0,0]);
@@ -4223,7 +4234,15 @@ const FR={
     /* volné prsty se vznášejí nad strunami vedle sousedů */
     const iq=inv(best.q),W=best.h.slice(0,3);best.out=best.out.map((v,i)=>v||FR.finger(ar,FING[i+1],qv(iq,sub([x0-.021*i,g.y(g.ns-1.6),g.z+.019],W)),P0[i]).v);
     const err=press.map(m=>{const p=add(W,qv(best.q,FR.tip(ar,FING[m[0]],best.out[m[0]-1]))),t=[g.x(m[2]),g.y(m[1]),g.z];return hyp(p[0]-t[0],p[1]-t[1])});
-    return c[key]={h:best.h,f:best.out,err:Math.max(0,...err),fr}},
+    const th=FR.thumb(ar,a.gtr,best.h,best.q);
+    return c[key]={h:best.h,f:best.out,th:th.k,thp:th.pen,err:Math.max(0,...err),fr}},
+  /* palec: opře se zezadu o krk a neprochází jím */
+  thumb(ar,G,h,q){const T=G.u.T/2,p=ar.fingers.Thumb,R=.0108*ar.hz,W=h.slice(0,3),zb=T-.0115,o=sub(p[0],ar.wr),a1=sub(p[1],p[0]),a2=sub(p[2],p[1]),a3=sub(p[3],p[2]);
+    const dist=v=>{const y=Math.max(Math.abs(v[1])-.0215,0),z=Math.max(zb-v[2],v[2]-(T+.0115)),zo=Math.max(z,0);return y||zo?hyp(y,zo):Math.max(z,Math.abs(v[1])-.0215)};
+    const ev=k=>{const q1=qa(ar.d,k[0]).multiply(qa(ar.th,k[1])),q2=qa(ar.th,k[2]),A=o,B=add(A,qv(q1,a1)),C=add(B,qv(q1,qv(q2,a2))),E=add(C,qv(q1,qv(q2,a3))),w=v=>add(W,qv(q,v)),P=[lerp3(A,B,.5),B,lerp3(B,C,.5),C,lerp3(C,E,.5),E].map(w);
+      let c=0,pen=0;for(const v of P){const d=R-dist(v);if(d>0){c+=d*d*60;pen=Math.max(pen,d)}}const e=P[5];c+=(e[2]-(zb-R))**2+Math.max(0,e[1]-.004,-.014-e[1])**2*1.5+(k[0]*k[0]*.6+k[1]*k[1]*.35+k[2]*k[2]*.35)*1.2e-4;return{c,k,pen}};
+    let b=null;for(let x=-1.2;x<=1.21;x+=.3)for(let y=-.9;y<=1.01;y+=.3)for(let z=-.3;z<=1.21;z+=.3){const r=ev([x,y,z]);if(!b||r.c<b.c)b=r}
+    for(let s=.15;s>.01;s*=.5)for(let n=0;n<3;n++)for(let j=0;j<3;j++)for(const g of [s,-s]){const k=b.k.slice();k[j]=clamp(k[j]+g,[-1.3,-.9,-.35][j],[1.3,1.05,1.25][j]);const r=ev(k);if(r.c<b.c)b=r}return b},
   shape(a,e){if(a.P.role==='bas'){const f=e.f;if(f<=0){const n=around(SONG.bas,e.b+.01).q;return f<0||n.f<=0?FR.solve(a,'0',[[1,1,3]]):FR.shape(a,n)}const i=clamp(f-FR.base(e)+1,1,4);return FR.solve(a,e.s+':'+f+':'+i,[[i,e.s,f]])}
     const k=e.p==='x'?FR.prev(a,e):e.p,H=REC.hmaty[k],pr=[];for(let i=1;i<5;i++){const S=H.p.map((q,s)=>q===i?s:-1).filter(s=>s>=0);if(S.length)pr.push([i,S[0],H.f[S[0]],S.length>1])}return FR.solve(a,k,pr)},
   base:e=>e.f<=4?Math.min(2,e.f):e.f<=6?4:5,
@@ -4295,7 +4314,7 @@ function pose(a,beat,time,dt,cam){
       const ar=r.arm.Left,h=A.h.map((x,i)=>mix(x,Bq.h[i],t)),q=gq.clone().multiply(FR.hand(ar,h)),w=W([h[0],h[1],h[2]-.012*lift]);r.ikArm('Left',w,q,[.75,-.75,-.12]);
       const vib=e.p.d>1.2&&e.dp>.6&&e.dp<e.p.d?Math.sin(time*30)*.02:0;
       for(let i=1;i<5;i++){const v=A.f[i-1].map((x,j)=>mix(x,Bq.f[i-1][j],t));v[1]-=.22*lift+.16*rel;r.set('LeftHand'+FING[i]+'1',qa(ar.ax,v[1]).multiply(qa(ar.n,ar.s*(v[0]+vib))));r.set('LeftHand'+FING[i]+'2',qa(ar.ax,v[2]));r.set('LeftHand'+FING[i]+'3',qa(ar.ax,v[3]))}
-      r.set('LeftHandThumb1',qa(ar.th,.2));r.set('LeftHandThumb2',qa(ar.th,.35));
+      {const k=A.th.map((x,i)=>mix(x,Bq.th[i],t));r.set('LeftHandThumb1',qa(ar.d,k[0]).multiply(qa(ar.th,k[1])));r.set('LeftHandThumb2',qa(ar.th,k[2]))}
       /* pravá ruka: trsátko projde strunami přesně v čase úderu, bez úderu stojí */
       const rr=r.arm.Right,hz=rr.hz,g=FR.geo(G,bass),mid=v=>{if(bass)return g.y(v.s)*1.2;const H=REC.hmaty[v.p==='x'?FR.prev(a,v):v.p].f,S=H.map((x,i)=>x===null?-1:i).filter(i=>i>=0);return S.reduce((m,i)=>m+g.y(i),0)/S.length*1.2};
       const f=norm(bass?[.62,-.74,-.1]:[.8,-.52,-.18]),n=orth([0,-.12,-1],f),q2=gq.clone().multiply(basis(f,n)).multiply(rr.bh);let y,z=0;
@@ -4322,7 +4341,7 @@ function pose(a,beat,time,dt,cam){
     {const g=[[.33,1.0,.16],[.44,1.22,.34],[.36,1.03,.2],[.25,1.015,.09],[.46,1.72,.2],[.52,1.42,.3],[.4,1.88,.1],[.5,1.5,.28]],nn=[[-1,-.1,.1],[-.2,1,.2],[-1,0,0],[-.6,-.5,-.6],[-.5,.1,.9],[-.1,.9,.45],[-.6,0,.8],[-.1,.9,.4]],bar=Math.floor(bt2/2),o=ref>.5?4:0,i=o+bar%4,ni=(ref>.5&&(REC||b<63)?4:0)+(bar+1)%4,u=sst(1.3,2,bt2-bar*2);
       const p=S.g=lerp3(S.g||g[i],lerp3(g[i],g[ni],u),1-Math.exp(-dt*7)),nm=S.gn=lerp3(S.gn||nn[i],lerp3(nn[i],nn[ni],u),1-Math.exp(-dt*7)),c=r.P('Chest');
       r.ikArm('Left',add(add([c[0],0,c[2]],p),[.02*s1,.03*s1*E,0]),{n:nm,bend:[0,.1,0]},[.7,-.7,-.35]);r.curl('Left',[.12,.12,.18,.24,.3],.9)}
-    jaw=REC?mo2*.92+.01:mo2*[1,.62,.5][vowel(e.p)]+.02;brow=REC?ease('br',on*clamp(hi),6):mo2*clamp(hi)*1.1;wide=mo2}
+    jaw=REC?mo2*.74+.01:mo2*[1,.62,.5][vowel(e.p)]+.02;brow=REC?ease('br',on*clamp(hi),6):mo2*clamp(hi)*1.1;wide=mo2}
   else{
     const free=(s,x,y,z,n,c,pole)=>{const Sd=s>0?'Left':'Right';r.ikArm(Sd,[s*x+r.P('Chest')[0],y,z],{n:[-s*n[0],n[1],n[2]]},pole||[s*.5,-.4,-.8]);r.curl(Sd,c||[.15,.22,.28,.33,.36],.3)},br=Math.sin(time*1.7+a.seed);
     if(role==='chuze'){const p=PI*b;hips(.018*Math.sin(p),.912-.012*Math.cos(2*p),0,.05,.1*Math.cos(p),.04*Math.sin(p));torso(.05,-.2*Math.cos(p),-.03*Math.sin(p));head(-.03,.08*Math.cos(p),0);
@@ -4350,26 +4369,99 @@ const snapshot=a=>({q:a.rig.bones.map(b=>b.quaternion.clone()),p:a.rig.bones[0].
 
 /* ===== ČASOVÁ OSA: přepis nahrávky, klik nebo tažení posouvá písní ===== */
 const Osa={c:null,win:12,drag:null,
-  lanes:[['zpev','Zpěv',30],['rytmicka','Kytara L',21],['solova','Kytara P',21],['bas','Basa',21],['cin','Činely',14],['vir','Virbl',14],['kop','Kopák',14]],
+  lanes:[['kam','Kamera',19],['zpev','Zpěv',30],['rytmicka','Kytara L',21],['solova','Kytara P',21],['bas','Basa',21],['cin','Činely',14],['vir','Virbl',14],['kop','Kopák',14]],
   init(c,on){this.c=c;this.on=on;const pos=e=>{const r=c.getBoundingClientRect();return(e.clientX-r.left-this.lab)/(r.width-this.lab)*this.win};
     c.addEventListener('pointerdown',e=>{c.setPointerCapture(e.pointerId);this.drag={x:pos(e),b:Clock.view(),m:0,l:0}});
     c.addEventListener('pointermove',e=>{const d=this.drag;if(!d)return;const p=pos(e);d.m=Math.max(d.m,Math.abs(p-d.x));if(d.m>.15&&performance.now()-d.l>70){d.l=performance.now();on(d.b-(p-d.x))}});
     c.addEventListener('pointerup',e=>{const d=this.drag;this.drag=null;if(!d)return;const p=pos(e);on(d.m>.15?d.b-(p-d.x):d.b+p-this.win*.3)});
     c.addEventListener('pointercancel',()=>this.drag=null);
     c.addEventListener('keydown',e=>{const k={ArrowLeft:-.5,ArrowRight:.5,PageUp:-4,PageDown:4}[e.key];if(k){e.preventDefault();on(Math.round((Clock.view()+k)*2)/2)}})},
-  draw(b,mute){const c=this.c,r=c.getBoundingClientRect(),d=Math.min(2,devicePixelRatio||1);if(!r.width)return;if(c.width!==Math.round(r.width*d)||c.height!==Math.round(r.height*d)){c.width=Math.round(r.width*d);c.height=Math.round(r.height*d)}
+  draw(b,mute,strih){const c=this.c,r=c.getBoundingClientRect(),d=Math.min(2,devicePixelRatio||1);if(!r.width)return;if(c.width!==Math.round(r.width*d)||c.height!==Math.round(r.height*d)){c.width=Math.round(r.width*d);c.height=Math.round(r.height*d)}
     const g=c.getContext('2d'),W=r.width,small=W<620;this.win=small?7:12;const lab=this.lab=small?58:74,H=r.height,S=(H-23)/this.lanes.reduce((a,l)=>a+l[2],0),pw=(W-lab)/this.win,X=x=>lab+(x-b+this.win*.3)*pw;
     g.setTransform(d,0,0,d,0,0);g.clearRect(0,0,W,H);g.textBaseline='middle';g.save();g.beginPath();g.rect(lab,0,W-lab,H);g.clip();
     const a0=Math.floor(b-this.win*.3)-1,a1=Math.ceil(b+this.win*.7)+1;for(let q=a0;q<=a1;q++){const m=((q%LEN)+LEN)%LEN;g.fillStyle=m%4?'#ffffff12':'#ffffff3a';g.fillRect(X(q),17,1,H-17);const u=REC.useky.find(s=>s[0]===m);if(m%4===0||u){g.font='650 11px Figtree';g.fillStyle=u?'#f3b73a':'#b9d2c4';g.fillText(u?u[1]:'takt '+(m/4+1),X(q)+4,8)}}
     const each=(L,f)=>{for(const o of [-LEN,0,LEN]){for(const e of L){const s=e.b+o;if(s>a1||s+(e.d||0)<a0)continue;f(e,X(s),Math.max(3,(e.d||.12)*pw-2),b>=s&&b<s+Math.max(.18,e.d||0))}}};
     let y=17;const COL={zpev:'#f08a2c',rytmicka:'#8fe0d0',solova:'#f3b73a',bas:'#e9836f'};
     for(const [k,,h0] of this.lanes){const h=h0*S,off=mute[/cin|vir|kop/.test(k)?'bici':k];g.globalAlpha=off?.28:1;g.fillStyle='#ffffff0c';g.fillRect(lab,y+1,W-lab,h-2);
-      if(k==='zpev'){each(SONG.zpev,(e,x,w,on)=>{const p=clamp((e.p-55)/20);g.fillStyle=on?'#fff':COL.zpev;g.fillRect(x,y+3+(1-p)*(h-9),w,3.5)})}
+      if(k==='kam'){g.font=`650 ${small?10:11}px Figtree`;each(STRIH.map(([q,n],i)=>({b:q,n,d:(STRIH[i+1]||[LEN])[0]-q})),(e,x,w,on)=>{g.globalAlpha=strih?1:.4;g.fillStyle=on&&strih?'#fff':KBARVA[e.n];g.beginPath();g.roundRect(x,y+2,w,h-4,3);g.fill();g.fillStyle='#06292a';g.save();g.beginPath();g.rect(x,y,w,h);g.clip();g.fillText(JM[e.n],x+4,y+h/2+.5);g.restore()})}
+      else if(k==='zpev'){each(SONG.zpev,(e,x,w,on)=>{const p=clamp((e.p-55)/20);g.fillStyle=on?'#fff':COL.zpev;g.fillRect(x,y+3+(1-p)*(h-9),w,3.5)})}
       else if(/cka|solova|bas/.test(k)||k==='rytmicka'){const bs=k==='bas';g.font=`700 ${small?11:12}px Figtree`;each(SONG[bs?'bas':k==='solova'?'solo':'ryt'],(e,x,w,on)=>{const mt=bs?e.f<0:e.p==='x';g.fillStyle=mt?'#7f9f96':on?'#fff':COL[k];g.beginPath();g.roundRect(x,y+2,w,h-4,3);g.fill();g.fillStyle='#06292a';const t=mt?'×':bs?['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'][e.p%12]+(w>150?`  struna ${REC.ladeni.bas[e.s]}, ${e.f}. pražec`:w>64?`  ${REC.ladeni.bas[e.s]}/${e.f}`:''):e.p.replace(/v(ys)?$/,'')+(w>92?'  '+REC.hmaty[e.p].f.map(v=>v===null?'x':v).join(''):'');g.save();g.beginPath();g.rect(x,y,w,h);g.clip();g.fillText(t,x+4,y+h/2+.5);g.restore()})}
       else each(k==='cin'?SONG.rh:k==='vir'?SONG.lh:SONG.kick,(e,x,w,on)=>{const hot=b>=0&&Math.abs(((b-e.b+LEN/2)%LEN+LEN)%LEN-LEN/2)<.12,cy=y+h/2,R=Math.min(5,h*.36);g.fillStyle=g.strokeStyle=hot?'#fff':'#fdf0d2';if(e.p==='crash'){g.beginPath();for(let i=0;i<8;i++){const t=i*PI/4,q=i%2?R*.5:R*1.35;g.lineTo(x+Math.cos(t)*q,cy+Math.sin(t)*q)}g.fill()}else if(e.p==='hat'){g.lineWidth=1.6;g.beginPath();g.moveTo(x-R*.7,cy-R*.7);g.lineTo(x+R*.7,cy+R*.7);g.moveTo(x+R*.7,cy-R*.7);g.lineTo(x-R*.7,cy+R*.7);g.stroke()}else{g.beginPath();g.arc(x,cy,R,0,7);g.fill()}});
       y+=h}
     g.globalAlpha=1;g.fillStyle='#d8402a';g.fillRect(X(b)-1,0,2.5,H);g.restore();
     y=17;g.font=`650 ${small?11:12}px Figtree`;for(const [k,l,h0] of this.lanes){g.fillStyle=mute[/cin|vir|kop/.test(k)?'bici':k]?'#7f9f96':'#fdf0d2';g.fillText(l,6,y+h0*S/2+.5);y+=h0*S}}};
+
+/* ===== KAMERY A STŘIH KLIPU =====
+   Každá kamera vrací polohu p, cíl t, zorný úhel f (svisle při 16:9) a případně náklon, rovinu ostrosti fp a clonu a.
+   u = 0..1 průběh záběru, s = sekundy od střihu. Ruční úpravy: seznam STRIH níže, začátky jsou v dobách. */
+const JM={celek:'Celek',polocelek:'Polocelek',dvojice:'Dva muzikanti',tvar:'Detail postavy',ruka:'Detail rukou',noha:'Detail pedálu',mikrofon:'Kamera na mikrofonu',krk:'Kamera na krku kytary',cinel:'Kamera nad činelem',pres:'Přes rameno',rucni:'Kamera na rameni',dron:'Dron'};
+const KBARVA={celek:'#f6e3b8',polocelek:'#f3b73a',dvojice:'#f3b73a',tvar:'#f08a2c',ruka:'#e9836f',noha:'#e9836f',mikrofon:'#8fe0d0',krk:'#8fe0d0',cinel:'#8fe0d0',pres:'#c7b6e8',rucni:'#c7b6e8',dron:'#fff'};
+const STRIH=[
+  [0,'dron',{let:'nalet'}],[4,'noha',{}],[6,'mikrofon',{}],
+  [8,'celek',{z:7.4,k:6.4}],[11.5,'krk',{kdo:'rytmicka'}],[14,'tvar',{kdo:'zpev',y:.5,dy:-.25,d:.95}],
+  [16,'cinel',{}],[19.5,'polocelek',{kdo:'solova',y:-.35}],[22,'ruka',{kdo:'solova',co:'hmat'}],
+  [24,'rucni',{kdo:'zpev'}],[27.5,'ruka',{kdo:'bas',co:'struny'}],[29.5,'tvar',{kdo:'bici',y:-.3,dy:.35,d:1.3}],
+  [31.5,'dron',{let:'oblet'}],[35,'krk',{kdo:'solova'}],[38,'ruka',{kdo:'bas',co:'hmat'}],
+  [40,'pres',{kdo:'bici'}],[43.5,'tvar',{kdo:'bas',y:.55,dy:-.2,d:1}],[46,'polocelek',{kdo:'zpev',y:.4,dy:-.5,nizko:1}],
+  [48,'celek',{z:5.6,k:6.6,x:-1.6,x2:1.4,y:.55}],[50.5,'ruka',{kdo:'rytmicka',co:'struny'}],[51,'ruka',{kdo:'solova',co:'struny'}],[51.5,'krk',{kdo:'bas'}],
+  [54,'tvar',{kdo:'rytmicka',y:.3,d:.85}],[54.5,'tvar',{kdo:'solova',y:-.35,d:.85}],[55,'tvar',{kdo:'bas',y:.35,d:.85}],[55.5,'tvar',{kdo:'bici',y:-.45,d:1.15}],
+  [56,'mikrofon',{}],[58,'cinel',{kde:'ride'}],[59.5,'dvojice',{}],[61,'pres',{kdo:'solova'}],[62.5,'ruka',{kdo:'bici'}],
+  [64,'dron',{let:'odlet'}],[68.4,'tvar',{kdo:'zpev',y:-.15,dy:.2,d:.8}]];
+/* nabídka pro ruční přepínání */
+const NABIDKA=[['Celek a dron',['celek',{z:7.4,k:6.4},'Celek'],['dron',{let:'nalet'},'Dron, nálet'],['dron',{let:'oblet'},'Dron, oblet'],['dron',{let:'odlet'},'Dron, odlet'],['dvojice',{},'Basa a kytara']],
+  ['Polocelek',['polocelek',{kdo:'zpev',y:.3}],['polocelek',{kdo:'rytmicka',y:.3}],['polocelek',{kdo:'solova',y:-.35}],['polocelek',{kdo:'bas',y:.3}],['polocelek',{kdo:'bici',y:.3}]],
+  ['Detail postavy',['tvar',{kdo:'zpev',y:.5,dy:-.25,d:.95}],['tvar',{kdo:'rytmicka',y:.3,d:.9}],['tvar',{kdo:'solova',y:-.35,d:.9}],['tvar',{kdo:'bas',y:.4,d:.95}],['tvar',{kdo:'bici',y:-.3,dy:.35,d:1.3}]],
+  ['Detail rukou',['ruka',{kdo:'rytmicka',co:'hmat'},'hmat, '],['ruka',{kdo:'solova',co:'hmat'},'hmat, '],['ruka',{kdo:'bas',co:'hmat'},'hmat, '],['ruka',{kdo:'rytmicka',co:'struny'},'trsátko, '],['ruka',{kdo:'bas',co:'struny'},'prsty, '],['ruka',{kdo:'bici'},'paličky, '],['noha',{},'Pedál velkého bubnu']],
+  ['Připevněné kamery',['mikrofon',{},'Na mikrofonu'],['krk',{kdo:'rytmicka'},'Krk, '],['krk',{kdo:'solova'},'Krk, '],['krk',{kdo:'bas'},'Krk, '],['cinel',{},'Nad crashem'],['cinel',{kde:'ride'},'Nad ridem']],
+  ['Kamera na rameni',['rucni',{kdo:'zpev'},'Ruční, '],['rucni',{kdo:'rytmicka'},'Ruční, '],['pres',{kdo:'bici'},'Přes rameno, '],['pres',{kdo:'solova'},'Přes rameno, ']]];
+function makeCams(actorOf,kit){
+  const mem={},rotY=(p,y)=>[p[0]*Math.cos(y)+p[2]*Math.sin(y),p[1],-p[0]*Math.sin(y)+p[2]*Math.cos(y)];
+  const W=(a,p)=>add(rotY(p,a.slot.rotation.y),[a.slot.position.x,a.slot.position.y,a.slot.position.z]), B=(a,n)=>W(a,mulv(a.rig.P(n),a.k)), dir=(a,y,d,h=0)=>rotY([Math.sin(y)*d,h,Math.cos(y)*d],a.slot.rotation.y);
+  const loc=(o,p)=>{o.updateWorldMatrix(true,false);const v=o.localToWorld(v3(...p));return[v.x,v.y,v.z]}, K=p=>loc(kit,p);
+  /* vyhlazený bod: kamera sleduje pohyb s mírným zpožděním jako kameraman */
+  const sm=(k,p,dt,sp)=>mem[k]=mem[k]?lerp3(mem[k],p,1-Math.exp(-dt*sp)):p;
+  const n=(s,i)=>Math.sin(s*1.3+i*2.1)*.55+Math.sin(s*2.9+i*4.7)*.3+Math.sin(s*6.1+i*1.3)*.15, ez=u=>u*u*(3-2*u);
+  const C={
+    celek:o=>({p:[mix(o.x??-.3,o.x2??.35,o.u),o.y??1.55,mix(o.z,o.k,ez(o.u))],t:[mix((o.x??0)*.25,(o.x2??0)*.25,o.u)-.1,1.22,-.5],f:36}),
+    dvojice:o=>({p:[mix(-3.7,-3.1,o.u),1.25,3.1],t:[-2.15,1.12,0],f:29,a:.5,fp:[-1.7,1.2,.3]}),
+    polocelek:(a,o)=>{const c=a.P.role==='bici',h=sm('h',B(a,'Chest'),o.dt,3),y=(o.y||0)+(o.dy??.18)*o.u,d=c?2.3:2.05;return{p:add(h,dir(a,y,d-.18*o.u,o.nizko?-.62:c?.35:.05)),t:add(h,[0,o.nizko?.06:-.02,0]),f:c?34:32,a:.55,fp:B(a,'Head')}},
+    tvar:(a,o)=>{const h=sm('h',add(B(a,'Head'),[0,.05,0]),o.dt,5),y=(o.y||0)+(o.dy??.12)*o.u;return{p:add(h,dir(a,y,o.d-.07*o.u,.02)),t:add(h,[0,-.015,0]),f:25,a:1,fp:add(B(a,'Head'),dir(a,y,.08,.03))}},
+    ruka:(a,o)=>{if(a.P.role==='bici'){const t=sm('h',lerp3(B(a,'LeftHand'),B(a,'RightHand'),.5),o.dt,2.5);return{p:K([mix(.95,.7,o.u),1.34,mix(-.12,.0,o.u)]),t:lerp3(t,K([.2,.8,.45]),.65),f:44,a:.6,fp:K([.2,.75,.42])}}
+      const g=a.gtr.g,bass=a.P.role==='bas';if(o.co==='hmat'){const hl=g.worldToLocal(v3(...B(a,'LeftHandMiddle1'))),x=sm('x',[hl.x,0,0],o.dt,4)[0];return{p:loc(g,[x+mix(.2,.1,o.u),mix(-.1,-.02,o.u),.44]),t:loc(g,[x-.005,-.005,.03]),f:33,a:1,up:g,fp:loc(g,[x,.01,.05])}}
+      return{p:loc(g,[mix(.3,.24,o.u),mix(.05,-.02,o.u),.5]),t:loc(g,[.0,-.01,.05]),f:34,a:1,up:g,fp:loc(g,[.03,0,.06])}},
+    noha:o=>({p:K([mix(-.47,-.43,o.u),.24,mix(.03,.1,o.u)]),t:K([-.07,.15,.6]),f:42,a:.6,fp:K([-.12,.12,.56]),near:.03}),
+    /* objektiv sedí na těle mikrofonu a míří podél něj na obličej */
+    mikrofon:(a,o)=>{const m=a.gear[0],q=loc(m,[0,-.13,0]),h=add(B(a,'Head'),[0,.035,0]),f=norm(sub(h,q)),up=norm(add([0,1,0],f,-f[1])),sd=cross(f,up);const k=[.06,-.02,.075,.01,48];return{p:add(add(add(q,up,k[0]),f,k[1]),sd,k[2]),t:add(h,up,k[3]),f:k[4],a:.55,fp:add(h,f,-.09),near:.02,roll:.05*n(o.s,3)}},
+    krk:(a,o)=>{const g=a.gtr.g,u=a.gtr.u;return{p:loc(g,[u.nut+.2,.05,u.T/2+.115]),t:loc(g,[.1,.165,u.T/2]),f:66,up:g,near:.02,a:.35,fp:loc(g,[u.nut-.2,0,u.T/2])}},
+    cinel:o=>{const r=o.kde==='ride',c=KIT[r?'ride':'crash'].p,e=o.hit||0;return{p:add(K([c[0]+(r?-.42:.42),c[1]+(r?.78:.6),c[2]+.3]),[.006*Math.sin(o.s*61)*e,.01*Math.sin(o.s*73)*e,0]),t:K([mix(.02,.1,o.u)*(r?-1:1),.78,.36]),f:52,near:.04,a:.3,fp:K([.1,1,.3]),roll:(r?-1:1)*-.08}},
+    pres:(a,o)=>{const c=a.P.role==='bici',h=sm('h',B(a,'Neck'),o.dt,3);return c?{p:add(h,dir(a,PI+mix(.55,.3,o.u),.82,.3)),t:add([-.1,.95,1.2],[.012*n(o.s,1),.012*n(o.s,2),0]),f:48,a:.3,fp:[-.4,1.2,1],roll:.012*n(o.s,5)}
+      :{p:add(h,dir(a,PI-mix(.75,.6,o.u),.78,.2)),t:add([-.75,1.25,.75],[.012*n(o.s,1),.012*n(o.s,2),0]),f:40,a:.6,fp:[-.45,1.4,1.1],roll:.012*n(o.s,5)}},
+    /* kamera na rameni: kameraman obchází, dýchá a dorovnává záběr */
+    rucni:(a,o)=>{const h=sm('h',B(a,'Neck'),o.dt,3.5),y=mix(-.75,.45,o.u)+.05*n(o.s,1);return{p:add(add(h,dir(a,y,mix(1.55,1.3,o.u),-.02)),[.03*n(o.s,2),.03*n(o.s*1.2,4),0]),t:add(h,[.035*n(o.s*1.4,6),-.04+.03*n(o.s*1.5,7),0]),f:36,a:.6,fp:B(a,'Head'),roll:.035*n(o.s*.9,8)}},
+    dron:o=>{const e=ez(o.u);if(o.let==='oblet'){const y=mix(-1.0,.85,e),d=mix(5.6,5,e);return{p:[Math.sin(y)*d,mix(3.3,2.0,e),Math.cos(y)*d-.6],t:[0,1.05,-.6],f:42,roll:-.07*Math.sin(PI*o.u)}}
+      if(o.let==='odlet'){const y=mix(.05,-.5,e);return{p:[Math.sin(y)*mix(2.2,5.4,e)-.4,mix(1.7,6.6,e),mix(3.4,5.6,e)],t:[mix(-.42,0,e),mix(1.35,.4,e),mix(1.1,-.6,e)],f:42,roll:.05*Math.sin(PI*o.u)}}
+      return{p:[mix(4.6,.2,e),mix(6.4,1.75,e),mix(7.2,5.2,e)],t:[mix(-.4,-.1,e),mix(.4,1.2,e),-.6],f:42,roll:.12*Math.sin(PI*o.u)}}};
+  return(kind,o)=>{const a=o.kdo?actorOf(o.kdo):kind==='mikrofon'?actorOf('zpev'):null,need=o.kdo||kind==='mikrofon';
+    if(need&&(!a||!a.slot.visible||(kind==='mikrofon'&&!a.gear.length)||(/krk|ruka/.test(kind)&&!a.gtr&&a.P.role!=='bici')))return C.celek({z:7.4,k:6.6,u:o.u});
+    if(o.nova)for(const k in mem)delete mem[k];return a&&kind!=='mikrofon'||a?C[kind](a,o):C[kind](o)}}
+/* hloubka ostrosti: rozostří hotový snímek podle vzdálenosti od roviny ostrosti */
+function makeDof(renderer,scene){
+  let tex=null,rt=null,w=0,h=0;const dm=new THREE.MeshDepthMaterial({depthPacking:THREE.RGBADepthPacking,side:THREE.DoubleSide}),fc=new THREE.OrthographicCamera(-1,1,1,-1,0,1);
+  const m=new THREE.ShaderMaterial({depthTest:false,depthWrite:false,toneMapped:false,uniforms:{c:{value:null},d:{value:null},px:{value:new THREE.Vector2()},nf:{value:new THREE.Vector2()},foc:{value:1},k:{value:0},mx:{value:1}},vertexShader:'varying vec2 v;void main(){v=uv;gl_Position=vec4(position.xy,0.,1.);}',
+    fragmentShader:`#include <packing>
+    varying vec2 v;uniform sampler2D c,d;uniform vec2 px,nf;uniform float foc,k,mx;
+    float zz(vec2 q){return -perspectiveDepthToViewZ(unpackRGBAToDepth(texture2D(d,q)),nf.x,nf.y);}
+    float coc(float z){return min(mx,k*max(0.,abs(z-foc)/z-.05*foc/z));}
+    void main(){float z0=zz(v),c0=coc(z0);vec3 s=pow(texture2D(c,v).rgb,vec3(2.2));float t=1.;
+      for(int i=1;i<44;i++){float f=float(i),r=sqrt(f/44.)*mx,a=f*2.39996;vec2 q=v+vec2(cos(a),sin(a))*r*px;float z=zz(q),e=coc(z);if(z>z0)e=min(e,c0*1.6);
+        float w=smoothstep(r-1.2,r+1.2,e);s+=mix(s/t,pow(texture2D(c,q).rgb,vec3(2.2)),w);t+=1.;}
+      gl_FragColor=vec4(pow(s/t,vec3(1./2.2)),1.);}`});
+  const fs=new THREE.Scene();fs.add(new THREE.Mesh(new THREE.PlaneGeometry(2,2),m));
+  return(cam,focus,amount)=>{const z=renderer.getDrawingBufferSize(new THREE.Vector2());if(z.x!==w||z.y!==h){w=z.x;h=z.y;tex?.dispose();rt?.dispose();tex=new THREE.FramebufferTexture(w,h);tex.minFilter=tex.magFilter=THREE.LinearFilter;rt=new THREE.WebGLRenderTarget(Math.round(w*.6),Math.round(h*.6),{minFilter:THREE.NearestFilter,magFilter:THREE.NearestFilter})}
+    renderer.copyFramebufferToTexture(new THREE.Vector2(0,0),tex);
+    const bg=scene.background,sh=renderer.shadowMap.autoUpdate,cc=renderer.getClearColor(new THREE.Color()),ca=renderer.getClearAlpha();scene.background=null;scene.overrideMaterial=dm;renderer.shadowMap.autoUpdate=false;renderer.setClearColor(0xffffff,1);renderer.setRenderTarget(rt);renderer.clear();renderer.render(scene,cam);
+    renderer.setRenderTarget(null);renderer.setClearColor(cc,ca);scene.overrideMaterial=null;scene.background=bg;renderer.shadowMap.autoUpdate=sh;
+    const U=m.uniforms;U.c.value=tex;U.d.value=rt.texture;U.px.value.set(1/w,1/h);U.nf.value.set(cam.near,cam.far);U.foc.value=focus;U.k.value=h*.03*amount;U.mx.value=h*.014*Math.min(1,amount*1.4);renderer.render(fs,fc)}}
 
 /* ===== 6. APLIKACE ===== */
 {
@@ -4434,29 +4526,48 @@ function drawRig(a){const r=a.rig,n=r.bones.length;if(!oB||oB.count!==n){if(oB){
 /* ---- kamera ---- */
 const view={yaw:-.06,pitch:.1,dist:9,t:[.1,1.35,-.35]},goal={...view,t:[...view.t]};
 const fit=(w,h)=>Math.max(h/2/Math.tan(cam.fov*DEG/2),w/2/Math.tan(cam.fov*DEG/2)/cam.aspect);
-function look(i,o={}){director=o.dir||false;$('vDir').setAttribute('aria-pressed',director);$('vAll').setAttribute('aria-pressed',i<0&&!director);
+function look(i,o={}){if(REC)Rez.stop();director=o.dir||false;$('vDir').setAttribute('aria-pressed',director);$('vAll').setAttribute('aria-pressed',i<0&&!director);
   if(i<0){Object.assign(goal,{yaw:o.yaw??-.05,pitch:.1,dist:fit(8.0,REC?4.1:3.55)+.9,t:[-.12,cam.aspect<1?1.1:1.32,-.35]});return}
   const a=actors[i],p=a.slot.position,seat=a.P.role==='bici'&&a.P.motion==='hraje',cl=o.close;
   Object.assign(goal,{yaw:a.slot.rotation.y+(o.yaw??(seat?.1:.2)),pitch:seat?.27:.06,dist:cl?fit(.95,.95):fit(seat?1.75:1.5,seat?1.95:2.75),t:[p.x,p.y+(cl?1.52*a.k:seat?.98:.93*a.k),p.z+(seat?.3:0)]});if(cl&&seat)goal.t[1]=p.y+1.22}
 function dirCam(b){const k=Math.floor(b/8)%(REC?9:8),o=['all','zpev','solova','bici','rytmicka','bas','zpev','all'][k];if(dirCam.k===k)return;dirCam.k=k;if(REC){const [r,cl,yw]=[['bici',0,.35],['all',0,.1],['zpev',1,-.25],['bas',0,.3],['rytmicka',0,-.25],['zpev',0,.3],['solova',0,.4],['bici',1,.4],['all',0,-.15]][Math.floor(b/8)];look(actors.findIndex(a=>a.P.role===r),{dir:true,close:!!cl,yaw:yw});Object.assign(view,{...goal,t:[...goal.t]});return}const i=actors.findIndex(a=>a.P.role===o);look(i,{dir:true,close:k===1||k===3,yaw:[-.25,.25,.35,.5,-.25,.3,-.45,.2][k]});Object.assign(view,{...goal,t:[...goal.t]})}
+/* ---- režie: střih klipu nebo jedna zvolená kamera ---- */
+const Rez={on:false,volba:null,i:-1,s:0,t0:0,dof:null,cams:null,akt:'',
+  pustit(v){this.on=true;this.volba=v;this.i=-1;director=true;this.znac()},
+  stop(){if(!this.on)return;this.on=false;this.akt='';const p=cam.position,q=mem3;cam.near=.1;cam.up.set(0,1,0);cam.fov=28;cam.aspect=W/H;cam.setViewOffset(W,H,0,DK*.48,W,H);cam.updateProjectionMatrix();
+    /* volná kamera naváže tam, kde stála kamera režie */
+    const t=q||[0,1.3,-.35],d=[p.x-t[0],p.y-t[1],p.z-t[2]],l=clamp(hyp(...d)*1.35,.9,12);Object.assign(goal,{dist:l,yaw:Math.atan2(d[0],d[2]),pitch:clamp(Math.asin(clamp(d[1]/hyp(...d),-1,1)),-.12,1.35),t:[t[0],clamp(t[1],.1,3),t[2]]});Object.assign(view,{...goal,t:[...goal.t]});director=false;this.znac()},
+  znac(){if($('vCam')){$('vCam').value=!this.on?'volna':this.volba?this.volba:'strih'}$('vAll').setAttribute('aria-pressed',false)},
+  zaber(b){let i=STRIH.length-1;const x=b+.05;while(i&&STRIH[i][0]>x)i--;return i},
+  snimek(dt,b){this.cams=this.cams||makeCams(r=>actors.find(a=>a.P.role===r&&a.P.motion==='hraje'),kit);let kind,o,u,i,s;
+    if(this.volba){const [g,j]=this.volba.split('.').map(Number);[kind,o]=NABIDKA[g][j+1];i=900+g*20+j;if(i!==this.i)this.t0=anim;s=anim-this.t0;u=.5-.5*Math.cos(s*PI/7)}
+    else{i=this.zaber(b);const a=STRIH[i][0],e=(STRIH[i+1]||[LEN])[0];[,kind,o]=STRIH[i];u=clamp((b+.05-a)/(e-a));s=beatTime(b)-beatTime(a)}
+    const nova=i!==this.i;this.i=i;const h=o.kde==='ride'?lastHit.ride:lastHit.crash,r=this.cams(kind,{...o,u,s,dt,nova,hit:Math.exp(-(anim-(h??-9))*3)});this.akt=kind;
+    /* mimo klip se záběr komponuje do plochy nad ovládáním, pod ním obraz jen pokračuje */
+    const kl=document.body.classList.contains('klip'),top=!kl&&W<600?58:0,hh=H-top-(kl?0:DK);cam.aspect=W/hh;cam.setViewOffset(W,hh,0,-top,W,H);
+    const asp=cam.aspect,f=2*Math.atan(Math.tan(r.f*DEG/2)*Math.max(1,1.6/asp)**.72)/DEG;cam.fov=f;cam.near=r.near||.08;cam.position.set(...r.p);mem3=r.t;
+    let up=[0,1,0];if(r.up){const g=r.up;g.updateWorldMatrix(true,false);const y=v3(0,1,0).transformDirection(g.matrixWorld);up=norm(lerp3([0,1,0],[y.x,y.y,y.z],.55))}
+    if(r.roll){const d=norm(sub(r.t,r.p)),q=qa(d,r.roll);up=qv(q,up)}cam.up.set(...up);cam.lookAt(...r.t);cam.updateProjectionMatrix();cam.updateMatrixWorld();
+    const d=sub(r.t,r.p),L=norm(d);this.fok=r.fp?Math.max(.05,dot(sub(r.fp,r.p),L)):0;this.cl=r.fp?r.a||0:0}};
+let mem3=null;
 const ptr=new Map();let moved=0,grab=null,pinch=0;
 const gl=$('gl'),scr=(a,p)=>{const v=v3(...p).multiplyScalar(a.k).applyAxisAngle(v3(0,1,0),a.slot.rotation.y).add(a.slot.position).project(cam),r=gl.getBoundingClientRect();return[(v.x*.5+.5)*r.width+r.left,(-v.y*.5+.5)*r.height+r.top,v.z]};
 function pickBone(e){const a=actors[sel];if(!rigOn||!a)return null;let b=null,d=e.pointerType==='touch'?24:13;a.B.order.forEach((n,i)=>{if(hideB(n)||/Twist/.test(n))return;const s=scr(a,a.rig.gp[i]),q=hyp(s[0]-e.clientX,s[1]-e.clientY);if(q<d){d=q;b=n}});return b}
-gl.addEventListener('pointerdown',e=>{gl.setPointerCapture(e.pointerId);ptr.set(e.pointerId,[e.clientX,e.clientY]);moved=0;gl.classList.add('drag');
+gl.addEventListener('pointerdown',e=>{if(document.body.classList.contains('klip'))return;gl.setPointerCapture(e.pointerId);ptr.set(e.pointerId,[e.clientX,e.clientY]);moved=0;gl.classList.add('drag');
   const n=ptr.size===1&&e.button===0&&pickBone(e);if(n){const a=actors[sel];let p=a.B.par[n];while(p&&/Twist/.test(p))p=a.B.par[p];grab={n,p}}});
 gl.addEventListener('pointermove',e=>{const o=ptr.get(e.pointerId);if(!o)return;const dx=e.clientX-o[0],dy=e.clientY-o[1];moved+=Math.abs(dx)+Math.abs(dy);ptr.set(e.pointerId,[e.clientX,e.clientY]);
   if(grab){if(!grab.p||moved<5)return;const a=actors[sel],r=a.rig,c=scr(a,r.P(grab.p));let t=Math.atan2(e.clientY-c[1],e.clientX-c[0])-Math.atan2(o[1]-c[1],o[0]-c[0]);if(t>PI)t-=2*PI;if(t<-PI)t+=2*PI;
     const ax=cam.getWorldDirection(v3(0,0,0)).applyAxisAngle(v3(0,1,0),-a.slot.rotation.y),i=r.ix[grab.p],pq=r.par[i]<0?Q():r.gq[r.par[i]],cur=a.P.pose[grab.p]||[0,0,0],off=qe(cur[0]*DEG,cur[1]*DEG,cur[2]*DEG,'XYZ'),tot=r.bones[i].quaternion.clone(),an=tot.clone().multiply(inv(off));
     const nq=inv(pq).multiply(Q().setFromAxisAngle(ax,t)).multiply(pq).multiply(tot),x=new THREE.Euler().setFromQuaternion(inv(an).multiply(nq),'XYZ');a.P.pose[grab.p]=[x.x/DEG,x.y/DEG,x.z/DEG].map(v=>+v.toFixed(1));bone=grab.p;syncBone();return}
   if(ptr.size===2){const [p,q]=[...ptr.values()],d=hyp(p[0]-q[0],p[1]-q[1]);if(pinch)goal.dist=clamp(goal.dist*pinch/d,.8,16);pinch=d;goal.t[1]=clamp(goal.t[1]+dy*.0012*goal.dist*.5,.2,2.6);return}
-  director=false;$('vDir').setAttribute('aria-pressed',false);
+  if(REC)Rez.stop();director=false;$('vDir').setAttribute('aria-pressed',false);
   if(e.buttons&2||e.shiftKey){const s=goal.dist*.0011;goal.t[0]-=Math.cos(goal.yaw)*dx*s;goal.t[2]+=Math.sin(goal.yaw)*dx*s;goal.t[1]=clamp(goal.t[1]+dy*s,.1,3)}
   else{goal.yaw-=dx*.0065;goal.pitch=clamp(goal.pitch+dy*.005,-.12,1.35)}});
 const pEnd=e=>{if(!ptr.delete(e.pointerId))return;pinch=0;if(!ptr.size)gl.classList.remove('drag');
   if(grab){if(moved<5){bone=grab.n;panel()}else save();grab=null;return}
   if(e.type==='pointerup'&&moved<6){let b=-1,z=2;actors.forEach((a,i)=>{if(!a.slot.visible)return;const A=scr(a,a.rig.P('Hips')),B=scr(a,add(a.rig.P('Head'),[0,.2,0])),L=scr(a,[a.rig.P('Hips')[0],a.P.role==='bici'?.4:.05,0]),w=hyp(A[0]-B[0],A[1]-B[1])*.3;for(const [p,q] of [[A,B],[A,L]]){const u=[q[0]-p[0],q[1]-p[1]],t=clamp(((e.clientX-p[0])*u[0]+(e.clientY-p[1])*u[1])/(u[0]*u[0]+u[1]*u[1]||1));if(hyp(e.clientX-p[0]-u[0]*t,e.clientY-p[1]-u[1]*t)<w&&A[2]<z){z=A[2];b=i}}});if(b>=0)choose(b)}};
 gl.addEventListener('pointerup',pEnd);gl.addEventListener('pointercancel',pEnd);gl.addEventListener('contextmenu',e=>e.preventDefault());
-gl.addEventListener('wheel',e=>{e.preventDefault();goal.dist=clamp(goal.dist*Math.exp(e.deltaY*.001),.8,16)},{passive:false});
+gl.addEventListener('wheel',e=>{e.preventDefault();if(REC){if(document.body.classList.contains('klip'))return;Rez.stop()}goal.dist=clamp(goal.dist*Math.exp(e.deltaY*.001),.8,16)},{passive:false});
 
 /* ---- panel ---- */
 const SKIN=['#f6d2b8','#ebb796','#d59a72','#a8693f','#7a4a30','#4a2a1c'],HAIRC=['#0d0a0b','#4a2a17','#8a4a22','#a8401a','#c99a4e','#e9d6a4','#b9b3aa'],CLO=['#f3ead6','#1f1c1d','#d8402a','#f08a2c','#f3b02c','#1f6f6c','#3a5377','#8a4a22'],EYES=['#5a3a22','#2c1a10','#4a7896','#3f7a55','#7d8a8c'];
@@ -4567,9 +4678,19 @@ addEventListener('keydown',e=>{if(e.code==='Space'&&!/INPUT|SELECT|BUTTON/.test(
 
 /* ---- režim nahrávky ---- */
 if(REC){document.body.classList.add('rec');$('title').textContent=REC.nazev;$('sub').textContent='Pohyby řídí přepis vaší nahrávky. Kliknutím nebo tažením po ose se posunete v písni.';$('lBpm').hidden=true;$('lRate').hidden=false;$('osa').hidden=false;
-  Osa.init($('osa'),b=>Clock.seek(((b%LEN)+LEN)%LEN));$('rate').onchange=e=>Clock.setRate(+e.target.value)}
+  Osa.init($('osa'),b=>Clock.seek(((b%LEN)+LEN)%LEN));$('rate').onchange=e=>Clock.setRate(+e.target.value);
+  const jm=r=>band.members.find(m=>m.role===r)?.name||ROLES[r],ops=()=>$('vCam').innerHTML='<option value="strih">Střih klipu</option><option value="volna">Volná kamera</option>'+NABIDKA.map(([g,...L],i)=>`<optgroup label="${g}">${L.map(([k,o,t],j)=>`<option value="${i}.${j}">${esc((t||'')+(o.kdo?jm(o.kdo):''))}</option>`).join('')}</optgroup>`).join('');ops();
+  $('vDir').hidden=true;$('vKlip').hidden=$('vCam').hidden=false;$('vCam').onfocus=()=>{const v=$('vCam').value;ops();$('vCam').value=v};
+  $('vCam').onchange=e=>{const v=e.target.value;if(v==='volna')Rez.stop();else{solo=false;applyVis();Rez.pustit(v==='strih'?null:v)}};
+  /* čistý klip přes celou plochu */
+  const konec=()=>{if(!document.body.classList.contains('klip'))return;document.body.classList.remove('klip');$('tma').style.opacity=0;if(document.fullscreenElement)document.exitFullscreen().catch(()=>{})};
+  $('vKlip').onclick=async()=>{sel=-1;solo=rigOn=wire=false;applyVis();panel();markBar();Rez.pustit(null);document.body.classList.add('klip');$('tma').style.opacity=1;try{await document.documentElement.requestFullscreen?.()}catch{}
+    if(!Audio3.on)await $('snd').onclick();if(!Clock.play)$('play').click();Clock.setRate(1);$('rate').value='1';Clock.seek(0)};
+  $('konec').onclick=konec;addEventListener('keydown',e=>{if(e.key==='Escape')konec()});document.addEventListener('fullscreenchange',()=>{if(!document.fullscreenElement)konec()});
+  let ti;$('stage').addEventListener('pointermove',()=>{$('konec').classList.add('v');clearTimeout(ti);ti=setTimeout(()=>$('konec').classList.remove('v'),1800)});
+  Rez.pustit(null)}
 /* ---- smyčka ---- */
-let W=0,H=0,sharp=1,slow=0;function size(){const r=$('stage').getBoundingClientRect();if(r.width===W&&r.height===H)return false;W=r.width;H=r.height;renderer.setPixelRatio(Math.min(devicePixelRatio||1,2)*sharp);renderer.setSize(W,H,false);cam.aspect=W/H;cam.setViewOffset(W,H,0,$('dock').offsetHeight*(REC?.48:.42),W,H);return true}
+let W=0,H=0,DK=-1,sharp=1,slow=0;function size(){const r=$('stage').getBoundingClientRect(),dk=$('dock').offsetHeight;if(r.width===W&&r.height===H&&dk===DK)return false;W=r.width;H=r.height;DK=dk;renderer.setPixelRatio(Math.min(devicePixelRatio||1,2)*sharp);renderer.setSize(W,H,false);cam.aspect=W/H;cam.setViewOffset(W,H,0,dk*(REC?.48:.42),W,H);return true}
 const lastHit={};let lt=performance.now(),anim=0;
 function kitMove(b,dt){const d=actors.find(a=>a.P.role==='bici'&&a.P.motion==='hraje'),m=kit.userData;if(!d||!d.hits)return;const sp=60/Clock.bpm;
   for(const e of [d.hits.R,d.hits.L])if(e.dp<.12)lastHit[e.p.p]=anim-e.dp*sp;
@@ -4583,15 +4704,18 @@ let paused=false;
 function frame(now){requestAnimationFrame(frame);if(paused)return;const dt=Math.min(.05,(now-lt)/1000);lt=now;if(size()&&sel<0&&!director){look(-1);Object.assign(view,{...goal,t:[...goal.t]})}
   /* pomalé zařízení: ubírá se rozlišení, ne plynulost */
   slow=dt>.03?slow+1:Math.max(0,slow-.5);if(slow>40&&sharp>.5){sharp*=.8;slow=0;W=0}
-  const b=Clock.view();if(director)dirCam(((b%LEN)+LEN)%LEN);draw(dt,b)}
-function draw(dt,b){step(dt,b);const k=1-Math.exp(-dt*5);for(const n of ['yaw','pitch','dist'])view[n]+=(goal[n]-view[n])*k;view.t=view.t.map((v,i)=>v+(goal.t[i]-v)*k);
+  const b=Clock.view();if(director&&!Rez.on)dirCam(((b%LEN)+LEN)%LEN);draw(dt,b)}
+function draw(dt,b){step(dt,b);if(Rez.on){const l=((b%LEN)+LEN)%LEN;Rez.snimek(dt,l);if(rigOn&&actors[sel])drawRig(actors[sel]);renderer.render(scene,cam);if(Rez.cl&&(sharp>.6||window.__film)&&!rigOn){Rez.dof=Rez.dof||makeDof(renderer,scene);Rez.dof(cam,Rez.fok,Rez.cl)}
+    if(document.body.classList.contains('klip'))$('tma').style.opacity=Math.max(sst(.7,0,l),sst(LEN-1.3,LEN-.15,l));else osa(l);return}
+  const k=1-Math.exp(-dt*5);for(const n of ['yaw','pitch','dist'])view[n]+=(goal[n]-view[n])*k;view.t=view.t.map((v,i)=>v+(goal.t[i]-v)*k);
   const cp=Math.cos(view.pitch);cam.position.set(view.t[0]+Math.sin(view.yaw)*cp*view.dist,Math.max(.05,view.t[1]+Math.sin(view.pitch)*view.dist),view.t[2]+Math.cos(view.yaw)*cp*view.dist);cam.lookAt(...view.t);
-  if(rigOn&&actors[sel])drawRig(actors[sel]);renderer.render(scene,cam);if(REC)Osa.draw(((b%LEN)+LEN)%LEN,Object.fromEntries(actors.map(a=>[a.P.role,a.P.mute])))}
+  if(rigOn&&actors[sel])drawRig(actors[sel]);renderer.render(scene,cam);if(REC)osa(((b%LEN)+LEN)%LEN)}
+const osa=l=>Osa.draw(l,Object.fromEntries(actors.map(a=>[a.P.role,a.P.mute])),Rez.on&&!Rez.volba);
 const tick=()=>new Promise(r=>setTimeout(r,0));
 async function rebuildAll(){actors.forEach(dispose);actors=[];const n=band.members.length;$('load').hidden=false;
   for(let i=0;i<n;i++){$('loadT').textContent=`Modeluji: ${band.members[i].name}, ${ROLES[band.members[i].role].toLowerCase()}`;$('load').style.setProperty('--p',(i+.5)/n*100+'%');await tick();await tick();actors.push(make(band.members[i],1))}
-  place();applyVis();bar();for(let i=0;i<20;i++)step(1/60,Clock.raw());for(let i=0;i<n;i++)thumb(i);$('load').hidden=true;panel()}
-(async()=>{size();try{await Promise.race([Promise.all([document.fonts.load('700 40px Corben','Příklad'),document.fonts.load('500 16px Figtree','ěš')]),new Promise(r=>setTimeout(r,1500))])}catch{}drawLogo();$('bpm').value=band.bpm;Clock.bpm=band.bpm;Clock.anchor(0);panel();await rebuildAll();look(-1);Object.assign(view,{...goal,t:[...goal.t]});if(calm)$('play').click();requestAnimationFrame(frame);window.__app={ready:true,cam,step,draw,look,choose,goal,view,band,set paused(v){paused=v},get actors(){return actors},snap(){Object.assign(view,{...goal,t:[...goal.t]})},rig(v){rigOn=v;applyVis()},S,kit,Clock,Audio3,Tape,FR,SONG,REC}})();
+  place();applyVis();bar();for(let i=0;i<20;i++)step(1/60,REC?10+i/60:Clock.raw());for(let i=0;i<n;i++)thumb(i);$('load').hidden=true;panel()}
+(async()=>{size();try{await Promise.race([Promise.all([document.fonts.load('700 40px Corben','Příklad'),document.fonts.load('500 16px Figtree','ěš')]),new Promise(r=>setTimeout(r,1500))])}catch{}drawLogo();$('bpm').value=band.bpm;Clock.bpm=band.bpm;Clock.anchor(0);panel();await rebuildAll();if(!REC)look(-1);Object.assign(view,{...goal,t:[...goal.t]});if(calm){$('play').click();if(REC)Rez.stop()}requestAnimationFrame(frame);window.__app={ready:true,cam,step,draw,look,choose,goal,view,band,set paused(v){paused=v},get actors(){return actors},snap(){Object.assign(view,{...goal,t:[...goal.t]})},rig(v){rigOn=v;applyVis()},S,kit,Clock,Audio3,Tape,FR,SONG,REC,Rez,STRIH,sized:size,beatTime,timeBeat}})();
 }
 </script>
 </body>
