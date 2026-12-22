@@ -55,7 +55,7 @@ input[type=range]{accent-color:var(--hot);width:120px;height:28px}
 </header>
 <div id="tags"></div>
 <div id="dock">
-  <div class="row" id="shows"><b>Kopule</b></div>
+  <div class="row" id="shows"><b>Kopule</b><label class="sep" id="fovL" for="fov" style="order:9">Šířka záběru <input id="fov" type="range" min="20" max="130" value="100"></label></div>
   <div class="row"><b>Pohled</b><span id="views" class="row"></span>
     <button id="lines" aria-pressed="false">Souhvězdí</button>
     <button id="behind" aria-pressed="false">Za plátnem</button>
@@ -402,7 +402,7 @@ const SHOWS=[['Noční obloha',[.62,.70,.92],1.1],['Země',[.62,.74,1],1.7],['Ml
 let glow=SHOWS[0][2],col=new THREE.Color(...SHOWS[0][1]);
 
 /* ===== Kamera a ovládání ===== */
-const me={pos:V(0,0,0),yaw:0,pitch:.3,fov:80,seat:null},orb={t:V(0,5,0),r:34,th:0,ph:1.3};let view='sal',fly=null;
+const me={pos:V(0,0,0),yaw:0,pitch:.3,fov:innerWidth<innerHeight?112:100,seat:null},orb={t:V(0,5,0),r:34,th:0,ph:1.3};let view='sal',fly=null;
 const hallMats=new Set();hall.traverse(o=>{if(o.material)[].concat(o.material).forEach(m=>hallMats.add(m))});
 const eyeOf=s=>{const o=V(0,1.17,-.02).applyAxisAngle(V(0,1,0),-s.t);return V(s.x+o.x,s.y+o.y,s.z+o.z)};
 const go=(p,yaw,pitch)=>{const f={p0:me.pos.clone(),p1:p,y0:me.yaw,y1:yaw,q0:me.pitch,q1:pitch,k:calm?1:0};f.y1=f.y0+Math.atan2(Math.sin(f.y1-f.y0),Math.cos(f.y1-f.y0));fly=f};
@@ -411,7 +411,7 @@ function say(){let s='';if(view==='sal'){const m=me.seat;s=m?`Blok ${m.b}, řada
 const front=p=>{const b=p.z,c=p.x**2+(p.y-HH)**2+p.z**2-RR**2;return b+Math.sqrt(b*b-c)}; // vzdálenost ke kouli ve směru -z
 function sit(s){me.seat=s;setView('sal',true);go(eyeOf(s),-s.t,.3);say()}
 function stand(x,z){const r=Math.hypot(x,z);const q=z<0&&Math.abs(Math.atan2(x,-z))<CUT?10.2:10.5;if(r>q){x*=q/r;z*=q/r}me.seat=null;go(V(x,groundY(x,z)+1.65,z),me.yaw,me.pitch);say()}
-function setView(v,keep){view=v;for(const b of $('views').children)b.setAttribute('aria-pressed',b.dataset.v===v);
+function setView(v,keep){view=v;$('fovL').style.visibility=v==='sal'?'':'hidden';for(const b of $('views').children)b.setAttribute('aria-pressed',b.dataset.v===v);
  const s=v==='rez',p=v==='pudorys';cap.visible=s;person.visible=s||p;dims.children.forEach(l=>l.visible=l.userData.view===v);dims.visible=true;
  const pl=s?[new THREE.Plane(V(-1,0,0),0)]:[];gl.clippingPlanes=[];for(const m of hallMats)m.clippingPlanes=pl;gl.localClippingEnabled=true;
  for(const m of[mFrame3,mSpk])m.clippingPlanes=s?pl:p?[new THREE.Plane(V(0,-1,0),5.2)]:[];
@@ -446,7 +446,9 @@ cv.onpointermove=e=>{const o=pts.get(e.pointerId);if(!o){if(e.pointerType==='mou
  else if(view==='rez'){orb.th-=dx*.005;orb.ph=Math.max(.15,Math.min(1.62,orb.ph-dy*.005))}else{const k=orb.r*.5/innerHeight;orb.t.x-=dx*k;orb.t.z-=dy*k}};
 const up=e=>{const had=pts.delete(e.pointerId);if(!pts.size)cv.classList.remove('drag');if(e.type==='pointerup'&&had&&moved<6&&!pts.size){const h=pick(e);if(!h)return;if(h.object.userData.seat)sit(seats[h.instanceId]);else if(h.object.userData.floor&&view!=='rez'){if(view!=='sal')setView('sal',true);stand(h.point.x,h.point.z)}}};
 cv.onpointerup=cv.onpointercancel=up;cv.onpointerleave=()=>hover(-1);
-function zoom(k){if(view==='sal')me.fov=Math.max(6,Math.min(105,me.fov*k));else orb.r=Math.max(8,Math.min(90,orb.r*k))}
+const FMAX=130,setFov=f=>{me.fov=Math.max(6,Math.min(FMAX,f));$('fov').value=me.fov;$('fov').setAttribute('aria-valuetext',Math.round(me.fov)+' stupňů')};
+$('fov').oninput=e=>setFov(+e.target.value);setFov(me.fov);
+function zoom(k){if(view==='sal')setFov(me.fov*k);else orb.r=Math.max(8,Math.min(90,orb.r*k))}
 cv.addEventListener('wheel',e=>{e.preventDefault();zoom(Math.exp(e.deltaY*.001))},{passive:false});
 const keys={};addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('facts').hidden)return facts(false);if(/^(INPUT|BUTTON|A)$/.test(e.target.tagName)||e.ctrlKey||e.metaKey)return;keys[e.code]=1;if(/^Arrow|Space/.test(e.code))e.preventDefault()});
 addEventListener('keyup',e=>delete keys[e.code]);addEventListener('blur',()=>{for(const k in keys)delete keys[k]});
