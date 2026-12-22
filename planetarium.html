@@ -44,6 +44,7 @@ input[type=range]{accent-color:var(--hot);width:120px;height:28px}
 .tag{position:fixed;left:0;top:0;font-size:14px;line-height:1.25;color:#fff;background:rgba(9,9,11,.8);padding:3px 8px;border-radius:5px;pointer-events:none;white-space:nowrap;will-change:transform}
 .tag[hidden]{display:none}
 #err{position:fixed;inset:0;display:grid;place-items:center;padding:24px;text-align:center}#err[hidden]{display:none}
+.open header>div{background:var(--panel);border-radius:12px;padding:8px 12px;margin:-6px 0 0 -8px}
 @media(max-width:640px){.row b{display:none}button{padding:0 11px;font-size:15px}input[type=range]{width:90px}header{left:14px;right:14px}.tag{font-size:13px;padding:2px 6px}#where{font-size:14px}}
 </style>
 </head>
@@ -58,6 +59,7 @@ input[type=range]{accent-color:var(--hot);width:120px;height:28px}
   <div class="row" id="shows"><b>Kopule</b><label class="sep" id="fovL" for="fov" style="order:9">Šířka záběru <input id="fov" type="range" min="20" max="130" value="100"></label></div>
   <div class="row"><b>Pohled</b><span id="views" class="row"></span>
     <button id="lines" aria-pressed="false">Souhvězdí</button>
+    <button id="open3d" aria-pressed="false">Skrýt displej</button>
     <button id="behind" aria-pressed="false">Za plátnem</button>
     <label class="sep" for="house">Světla v sále <input id="house" type="range" min="0" max="100" value="15"></label>
   </div>
@@ -94,6 +96,7 @@ input[type=range]{accent-color:var(--hot);width:120px;height:28px}
 <li>Tvar sedadel, parapety se svítícími spárami, barvy a dveře jsou podle fotografií, bez přesných měr. Výška parapetů může být o decimetry jinde.</li>
 <li>Rozmístění reproduktorů a světel za kopulí je odhad.</li>
 <li>Příhradová konstrukce za plátnem má správný charakter, ne přesný počet prutů.</li>
+<li>Krajina za skrytým displejem je vymyšlená, slouží jen k testování hloubky. Vzdálenosti na sloupech se měří od středu sálu.</li>
 <li>Čísla řad a sedadel jsou moje, ne z orientačního systému.</li>
 </ul>
 <p>Obrazy na kopuli jsou ukázky, ne pořady planetária. Měřicí síť napodobuje tu na fotce. Jasné hvězdy mají skutečné polohy nad Prahou koncem prosince ve 23 hodin, slabé jsou náhodné. Povrch Země je z družicových snímků NASA, mraky jsou vygenerované.</p>
@@ -401,17 +404,56 @@ lampD.position.set(3,14,4);scene.add(hemi,key,key.target,lamp,lampD);
 const SHOWS=[['Noční obloha',[.62,.70,.92],1.1],['Země',[.62,.74,1],1.7],['Mlhovina',[.80,.68,.92],1.1],['Denní obloha',[.75,.88,1],4.6],['Měřicí síť',[.9,.93,1],2],['Vypnuto',[1,1,1],0]];
 let glow=SHOWS[0][2],col=new THREE.Color(...SHOWS[0][1]);
 
+/* ===== Prostředí za displejem: vidět jen se skrytým displejem. Metry, střed sálu = 0,0, jeviště směrem k -z, y=0 je podlaha jeviště. Vlastní scénu lze přidat do skupiny outside. ===== */
+const outside=new THREE.Group(),FOG=new THREE.Fog(0xb9cfe2,70,950);outside.visible=false;scene.add(outside);let open=false;const balloons=[];
+{let sd=7;const rnd=()=>(sd=(sd*16807)%2147483647)/2147483647,L=o=>new THREE.MeshLambertMaterial(o),put=(g,m,x,y,z,p=outside)=>{const o=new THREE.Mesh(g,m);o.position.set(x,y,z);p.add(o);return o};
+ const hill=(x,z)=>{const r=Math.hypot(x,z),k=ss(60,420,r);return -.06+k*(26+22*Math.sin(x*.011+1.3)*Math.cos(z*.009)+13*Math.sin(x*.023-z*.017)+ss(350,800,r)*70*(.6+.4*Math.sin(Math.atan2(x,z)*7+1)))};
+ const sky=put(new THREE.SphereGeometry(1400,48,32),new THREE.ShaderMaterial({side:THREE.BackSide,depthWrite:false,uniforms:{t:uni.t,sun:{value:V(-5,15,-11).normalize()}},vertexShader:'varying vec3 d;void main(){d=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+  fragmentShader:`varying vec3 d;uniform float t;uniform vec3 sun;
+  float h(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}float n(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y);}
+  float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*n(p);p=p*2.03+3.7;a*=.5;}return s;}
+  void main(){vec3 v=normalize(d);float y=max(v.y,0.);vec3 c=mix(vec3(.485,.624,.753),vec3(.035,.15,.46),pow(y,.55));
+  float k=smoothstep(.52,.80,fb(v.xz/(y+.18)*1.5+t*.004))*smoothstep(.02,.22,y);c=mix(c,vec3(1.),k*.85);
+  float s=max(dot(v,sun),0.);c+=vec3(1.,.85,.6)*(pow(s,900.)*6.+pow(s,24.)*.22);gl_FragColor=vec4(c,1.);
+  #include <tonemapping_fragment>
+  #include <colorspace_fragment>
+  }`}),0,0,0);sky.renderOrder=-10;sky.frustumCulled=false;
+ // terén: rovina kolem sálu, dál kopce
+ {const P=[],K=[],I=[],A=128,Rr=[0,6,12,20,30,42,56,72,92,118,150,190,240,300,370,450,540,650,780,950,1150],a=new THREE.Color(0x3f6126),b=new THREE.Color(0x5e7a33),c=new THREE.Color();
+  Rr.forEach((r,j)=>{for(let i=0;i<=A;i++){const q=i/A*2*PI,x=r*Math.sin(q),z=r*Math.cos(q);P.push(x,hill(x,z),z);c.copy(a).lerp(b,.5+.5*Math.sin(x*.05+Math.sin(z*.07)*2));K.push(c.r,c.g,c.b);if(j&&i){const m=A+1,o=(j-1)*m+i-1;I.push(o,o+m,o+1,o+1,o+m,o+m+1)}}});
+  const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(P,3));g.setAttribute('color',new THREE.Float32BufferAttribute(K,3));g.setIndex(I);g.computeVertexNormals();put(g,L({vertexColors:true,side:THREE.DoubleSide}),0,0,0)}
+ // stromy
+ {const T=[];while(T.length<620){const q=rnd()*2*PI,r=34+Math.pow(rnd(),1.6)*380,x=r*Math.sin(q),z=r*Math.cos(q);if(z<0&&Math.abs(x)<11+Math.abs(z)*.10)continue;T.push([x,hill(x,z),z,.7+rnd()*.8,rnd()<.45])}
+  const m4=new THREE.Matrix4(),c=new THREE.Color(),q0=new THREE.Quaternion(),inst=(g,m,l,f)=>{const o=new THREE.InstancedMesh(g,m,l.length);l.forEach((t,i)=>{f(t,m4,i,o)});o.frustumCulled=false;outside.add(o)};
+  const set=(dy,h)=>(t,m,i,o)=>{m.compose(V(t[0],t[1]+dy*t[3],t[2]),q0,V(t[3],t[3],t[3]));o.setMatrixAt(i,m);if(h!=null)o.setColorAt(i,c.setHSL(h+rnd()*.05,.40+rnd()*.12,.085+rnd()*.06))};
+  inst(new THREE.CylinderGeometry(.18,.3,3,6).translate(0,1.5,0),L({color:0x54412f}),T,set(0));
+  const leaf=T.filter(t=>t[4]),con=T.filter(t=>!t[4]);
+  inst(new THREE.IcosahedronGeometry(2.7,1).scale(1,1.15,1),L({flatShading:true}),leaf,set(5.2,.22));inst(new THREE.ConeGeometry(2.2,8.5,8),L({flatShading:true}),con,set(6,.33));
+  inst(new THREE.CircleGeometry(3,16).rotateX(-PI/2),new THREE.MeshBasicMaterial({color:0x0a1505,transparent:true,opacity:.38,depthWrite:false}),T.filter(t=>Math.hypot(t[0],t[2])<60),set(.05))}
+ // cesta a sloupy se vzdáleností od středu sálu
+ {const w=2.2,g=new THREE.PlaneGeometry(w*2,96,1,24).rotateX(-PI/2).translate(0,0,-61),p=g.attributes.position;for(let i=0;i<p.count;i++)p.setY(i,hill(p.getX(i),p.getZ(i))+.09);g.computeVertexNormals();put(g,L({color:0xb9ab92}),0,0,0);
+  for(const d of[20,30,40,60,80,100]){for(const s of[-1,1]){const y=hill(s*4,-d);put(new THREE.CylinderGeometry(.09,.09,4,8),L({color:0xf1efe9}),s*4,y+2,-d);put(new THREE.SphereGeometry(.28,16,12),L({color:0xff5a46}),s*4,y+4.1,-d)}
+   const c=document.createElement('canvas');c.width=256;c.height=96;const x=c.getContext('2d');x.fillStyle='#17181c';x.fillRect(0,0,256,96);x.fillStyle='#fff';x.font='700 62px "Familjen Grotesk",Arial,sans-serif';x.textAlign='center';x.textBaseline='middle';x.fillText(d+' m',128,52);
+   const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;put(new THREE.PlaneGeometry(1.6,.6),new THREE.MeshBasicMaterial({map:t,side:THREE.DoubleSide}),4,hill(4,-d)+3,-d+.12)}}
+ // balony: hloubka i nad hlavou, od 22 m do 220 m
+ [[-13,27,-20,2.6,0xe0503f],[17,34,-34,3.6,0xf2b33d],[-34,40,-62,5,0x3f7fc4],[30,52,18,5,0xf4f1ea],[-26,36,24,4,0x7a56a8],[70,64,-120,7,0xe0503f],[-95,85,-190,8,0xf2b33d]].forEach(([x,y,z,r,c],i)=>{const g=new THREE.Group();g.position.set(x,y,z);g.userData={y,i};
+  const e=new THREE.SphereGeometry(r,24,18),p=e.attributes.position,K=[],a=new THREE.Color(c),b=new THREE.Color(0xf6f3ec);for(let j=0;j<p.count;j++){const yy=p.getY(j),k=yy<0?1-.45*Math.pow(-yy/r,1.6):1,q=Math.floor((j%25)/3)%2?a:b;p.setX(j,p.getX(j)*k);p.setZ(j,p.getZ(j)*k);if(yy<0)p.setY(j,yy*1.3);K.push(q.r,q.g,q.b)}
+  e.setAttribute('color',new THREE.Float32BufferAttribute(K,3));e.computeVertexNormals();put(e,L({vertexColors:true}),0,0,0,g);put(new THREE.BoxGeometry(r*.36,r*.28,r*.36),L({color:0x6d4a2c}),0,-r*1.85,0,g);
+  for(const u of[-1,1])for(const v of[-1,1])put(new THREE.CylinderGeometry(.03,.03,r*.5,4),L({color:0x2c2622}),u*r*.17,-r*1.5,v*r*.17,g);outside.add(g);balloons.push(g)})}
+function setOpen(o){open=o;$('open3d').setAttribute('aria-pressed',o);document.body.classList.toggle('open',o);ghost()}
+
 /* ===== Kamera a ovládání ===== */
-const me={pos:V(0,0,0),yaw:0,pitch:.3,fov:innerWidth<innerHeight?112:100,seat:null},orb={t:V(0,5,0),r:34,th:0,ph:1.3};let view='sal',fly=null;
+const me={pos:V(0,0,0),yaw:0,pitch:.3,fov:innerWidth<innerHeight?112:100,seat:null},orb={t:V(0,5,0),r:34,th:0,ph:1.3};let view='sal',fly=null,fish=false,ffov=235;
 const hallMats=new Set();hall.traverse(o=>{if(o.material)[].concat(o.material).forEach(m=>hallMats.add(m))});
 const eyeOf=s=>{const o=V(0,1.17,-.02).applyAxisAngle(V(0,1,0),-s.t);return V(s.x+o.x,s.y+o.y,s.z+o.z)};
 const go=(p,yaw,pitch)=>{const f={p0:me.pos.clone(),p1:p,y0:me.yaw,y1:yaw,q0:me.pitch,q1:pitch,k:calm?1:0};f.y1=f.y0+Math.atan2(Math.sin(f.y1-f.y0),Math.cos(f.y1-f.y0));fly=f};
 function say(){let s='';if(view==='sal'){const m=me.seat;s=m?`Blok ${m.b}, řada ${m.row}, sedadlo ${m.no}. Čelní plátno je ${cz(front(eyeOf(m)),1)} m daleko.`:'Stojíte v sále. Kliknutím na sedadlo si sednete, na podlahu přejdete.'}
  else s=view==='rez'?'Podélný řez osou sálu, jeviště vpravo. Tažením otáčíte.':'Půdorys, jeviště nahoře. Kliknutím na sedadlo si sednete.';$('where').textContent=s}
 const front=p=>{const b=p.z,c=p.x**2+(p.y-HH)**2+p.z**2-RR**2;return b+Math.sqrt(b*b-c)}; // vzdálenost ke kouli ve směru -z
-function sit(s){me.seat=s;setView('sal',true);go(eyeOf(s),-s.t,.3);say()}
+function sit(s){me.seat=s;setView('sal',true);go(eyeOf(s),-s.t,fish?1.13:.3);say()}
 function stand(x,z){const r=Math.hypot(x,z);const q=z<0&&Math.abs(Math.atan2(x,-z))<CUT?10.2:10.5;if(r>q){x*=q/r;z*=q/r}me.seat=null;go(V(x,groundY(x,z)+1.65,z),me.yaw,me.pitch);say()}
-function setView(v,keep){view=v;$('fovL').style.visibility=v==='sal'?'':'hidden';for(const b of $('views').children)b.setAttribute('aria-pressed',b.dataset.v===v);
+function setView(v,keep){const was=fish;if(v==='oko'){fish=true;v='sal'}else if(!keep)fish=false;view=v;
+ if(fish!==was){const f=$('fov');f.min=fish?60:20;f.max=fish?240:FMAX;setFov(fish?ffov:me.fov);if(v==='sal')go(fly?fly.p1:me.pos.clone(),fly?fly.y1:me.yaw,fish?1.13:.16)}$('fovL').style.visibility=v==='sal'?'':'hidden';for(const b of $('views').children)b.setAttribute('aria-pressed',b.dataset.v===(fish?'oko':v));
  const s=v==='rez',p=v==='pudorys';cap.visible=s;person.visible=s||p;dims.children.forEach(l=>l.visible=l.userData.view===v);dims.visible=true;
  const pl=s?[new THREE.Plane(V(-1,0,0),0)]:[];gl.clippingPlanes=[];for(const m of hallMats)m.clippingPlanes=pl;gl.localClippingEnabled=true;
  for(const m of[mFrame3,mSpk])m.clippingPlanes=s?pl:p?[new THREE.Plane(V(0,-1,0),5.2)]:[];
@@ -420,21 +462,22 @@ function setView(v,keep){view=v;$('fovL').style.visibility=v==='sal'?'':'hidden'
  back.visible=v!=='sal'||$('behind').getAttribute('aria-pressed')==='true';ghost();if(!keep)say();$('lines').disabled=false}
 const pad=()=>({t:84,b:$('dock').offsetHeight+24});
 const fit=()=>{const p=pad(),k=2*Math.tan(19*D),h=innerHeight,free=Math.max(120,h-p.t-p.b),[w,v]=view==='rez'?[27.5,16]:[26,24.5];return Math.max(v*h/free,w*h/innerWidth)/k+(view==='rez'?0:2)};
-function ghost(){const on=view==='sal';for(const m of[mSpk,mFrame3]){m.depthFunc=on?THREE.GreaterDepth:THREE.LessEqualDepth;m.transparent=on;m.depthWrite=!on;m.needsUpdate=true}mSpk.opacity=on?.6:1;mFrame3.opacity=on?.3:1;back.children.forEach(o=>o.renderOrder=on?5:0)}
+function ghost(){const on=view==='sal'&&!open;for(const m of[mSpk,mFrame3]){m.depthFunc=on?THREE.GreaterDepth:THREE.LessEqualDepth;m.transparent=on;m.depthWrite=!on;m.needsUpdate=true}mSpk.opacity=on?.6:1;mFrame3.opacity=on?.3:1;back.children.forEach(o=>o.renderOrder=on?5:0)}
 
 $('shows').insertAdjacentHTML('beforeend',SHOWS.map((s,i)=>`<button data-i="${i}" aria-pressed="${!i}">${s[0]}</button>`).join(''));
-$('views').innerHTML=[['sal','Ze sálu'],['rez','Řez'],['pudorys','Půdorys']].map(([v,t])=>`<button data-v="${v}">${t}</button>`).join('');
+$('views').innerHTML=[['sal','Ze sálu'],['oko','Rybí oko'],['rez','Řez'],['pudorys','Půdorys']].map(([v,t])=>`<button data-v="${v}">${t}</button>`).join('');
 function setShow(i){if(i===uni.show.value)return;uni.prev.value=uni.show.value;uni.show.value=i;uni.mix.value=calm?1:0;for(const b of $('shows').querySelectorAll('button'))b.setAttribute('aria-pressed',+b.dataset.i===i);$('lines').style.display=i?'none':''}
-$('shows').onclick=e=>{const b=e.target.closest('button');if(b)setShow(+b.dataset.i)};
+$('shows').onclick=e=>{const b=e.target.closest('button');if(b){setShow(+b.dataset.i);if(open)setOpen(false)}};
 $('views').onclick=e=>{const b=e.target.closest('button');if(b)setView(b.dataset.v)};
 const tog=(id,f)=>$(id).onclick=e=>{const b=e.currentTarget,on=b.getAttribute('aria-pressed')!=='true';b.setAttribute('aria-pressed',on);f(on)};
-tog('lines',on=>conLines.visible=on);tog('behind',on=>{back.visible=on||view!=='sal'});
+tog('open3d',setOpen);let lines=false;tog('lines',on=>lines=on);tog('behind',on=>{back.visible=on||view!=='sal'});
 $('house').oninput=e=>uni.house.value=e.target.value/100;uni.house.value=$('house').value/100;
 const facts=o=>{$('facts').hidden=!o;$('open').setAttribute('aria-expanded',o);(o?$('close'):$('open')).focus()};
 $('open').onclick=()=>facts($('facts').hidden);$('close').onclick=()=>facts(false);
 
 const cv=$('gl'),ray=new THREE.Raycaster(),pts=new Map();let moved=0,pinch=0,hov=-1;
-function pick(e){const r=cv.getBoundingClientRect();ray.setFromCamera(new THREE.Vector2((e.clientX-r.left)/r.width*2-1,1-(e.clientY-r.top)/r.height*2),cam);
+function pick(e){const r=cv.getBoundingClientRect();if(inFish()){const l=lens(),x=e.clientX-r.left-l.x,y=l.y-(e.clientY-r.top),q=Math.hypot(x,y),a=q/l.k;if(a>l.max)return;const n=q?Math.sin(a)/q:0;ray.set(me.pos.clone(),V(x*n,y*n,-Math.cos(a)).applyQuaternion(cam.quaternion))}
+ else ray.setFromCamera(new THREE.Vector2((e.clientX-r.left)/r.width*2-1,1-(e.clientY-r.top)/r.height*2),cam);
  const h=ray.intersectObjects(hall.children,true).find(q=>view!=='rez'||q.point.x<=.01);return h}
 function hover(i){if(i===hov)return;for(const[k,c]of[[hov,cBase],[i,cHot]])if(k>=0)iS.setColorAt(k,c);hov=i;iS.instanceColor.needsUpdate=true;cv.classList.toggle('hit',i>=0)}
 cv.onpointerdown=e=>{cv.setPointerCapture(e.pointerId);pts.set(e.pointerId,[e.clientX,e.clientY]);if(pts.size===1)moved=0;pinch=0;cv.classList.add('drag')};
@@ -442,13 +485,13 @@ cv.onpointermove=e=>{const o=pts.get(e.pointerId);if(!o){if(e.pointerType==='mou
  const dx=e.clientX-o[0],dy=e.clientY-o[1];pts.set(e.pointerId,[e.clientX,e.clientY]);moved+=Math.abs(dx)+Math.abs(dy);
  if(pts.size===2){const[a,b]=[...pts.values()],d=Math.hypot(a[0]-b[0],a[1]-b[1]);if(pinch)zoom(pinch/d);pinch=d;moved=99;return}
  if(moved<5)return;
- if(view==='sal'){const k=me.fov*D/innerHeight;me.yaw+=dx*k;me.pitch=Math.max(-1.5,Math.min(1.55,me.pitch+dy*k));if(fly&&fly.k<1){me.pos.copy(fly.p1);fly=null}}
+ if(view==='sal'){const k=fish?1/lens().k:me.fov*D/innerHeight;me.yaw+=dx*k;me.pitch=Math.max(-1.5,Math.min(1.55,me.pitch+dy*k));if(fly&&fly.k<1){me.pos.copy(fly.p1);fly=null}}
  else if(view==='rez'){orb.th-=dx*.005;orb.ph=Math.max(.15,Math.min(1.62,orb.ph-dy*.005))}else{const k=orb.r*.5/innerHeight;orb.t.x-=dx*k;orb.t.z-=dy*k}};
 const up=e=>{const had=pts.delete(e.pointerId);if(!pts.size)cv.classList.remove('drag');if(e.type==='pointerup'&&had&&moved<6&&!pts.size){const h=pick(e);if(!h)return;if(h.object.userData.seat)sit(seats[h.instanceId]);else if(h.object.userData.floor&&view!=='rez'){if(view!=='sal')setView('sal',true);stand(h.point.x,h.point.z)}}};
 cv.onpointerup=cv.onpointercancel=up;cv.onpointerleave=()=>hover(-1);
-const FMAX=130,setFov=f=>{me.fov=Math.max(6,Math.min(FMAX,f));$('fov').value=me.fov;$('fov').setAttribute('aria-valuetext',Math.round(me.fov)+' stupňů')};
+const FMAX=130,setFov=f=>{if(fish)ffov=Math.max(60,Math.min(240,f));else me.fov=Math.max(6,Math.min(FMAX,f));f=fish?ffov:me.fov;$('fov').value=f;$('fov').setAttribute('aria-valuetext',Math.round(f)+' stupňů')};
 $('fov').oninput=e=>setFov(+e.target.value);setFov(me.fov);
-function zoom(k){if(view==='sal')setFov(me.fov*k);else orb.r=Math.max(8,Math.min(90,orb.r*k))}
+function zoom(k){if(view==='sal')setFov((fish?ffov:me.fov)*k);else orb.r=Math.max(8,Math.min(90,orb.r*k))}
 cv.addEventListener('wheel',e=>{e.preventDefault();zoom(Math.exp(e.deltaY*.001))},{passive:false});
 const keys={};addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('facts').hidden)return facts(false);if(/^(INPUT|BUTTON|A)$/.test(e.target.tagName)||e.ctrlKey||e.metaKey)return;keys[e.code]=1;if(/^Arrow|Space/.test(e.code))e.preventDefault()});
 addEventListener('keyup',e=>delete keys[e.code]);addEventListener('blur',()=>{for(const k in keys)delete keys[k]});
@@ -456,27 +499,45 @@ function walk(dt){if(view!=='sal')return;const f=(keys.KeyW||0)-(keys.KeyS||0),s
  if(!f&&!s)return;if(me.seat){me.seat=null;say()}fly=null;const v=2.6*dt/Math.hypot(f,s),sn=Math.sin(me.yaw),c=Math.cos(me.yaw);let x=me.pos.x+(-sn*f+c*s)*v,z=me.pos.z+(-c*f-sn*s)*v;const r=Math.hypot(x,z);if(r>10.4){x*=10.4/r;z*=10.4/r}
  me.pos.x=x;me.pos.z=z;me.pos.y+=(groundY(x,z)+1.65-me.pos.y)*Math.min(1,dt*9)}
 
+/* ===== Rybí oko: scéna do pěti stěn krychle natočené s kamerou, pak ekvidistantní zobrazení (úhel od osy ~ vzdálenost od středu) ===== */
+const inFish=()=>fish&&view==='sal';
+function lens(){const w=innerWidth,h=innerHeight,t=w>h*1.2?14:100,b=$('dock').offsetHeight+24,d=Math.max(120,Math.min(w-16,h-t-b));return{x:w/2,y:t+(h-t-b)/2,k:d/(ffov*D),max:Math.max(100,ffov/2)*D}} // k = px na radián
+let cube=null,cubeCam=null,nCap=2048,slow=0;
+const fishU={env:{value:null},c:{value:new THREE.Vector2()},k:{value:1},mx:{value:1}},fishScene=new THREE.Scene(),fishCam=new THREE.OrthographicCamera(-1,1,1,-1,0,1);
+{const m=new THREE.Mesh(new THREE.PlaneGeometry(2,2),new THREE.ShaderMaterial({uniforms:fishU,depthTest:false,depthWrite:false,toneMapped:false,vertexShader:'void main(){gl_Position=vec4(position.xy,0.,1.);}',
+ fragmentShader:'uniform samplerCube env;uniform vec2 c;uniform float k,mx;void main(){vec2 p=gl_FragCoord.xy-c;float r=length(p),a=r/k;vec3 d=vec3(r>0.?p/r*sin(a):vec2(0.),-cos(a));gl_FragColor=vec4(textureCube(env,d).rgb*clamp((mx-a)*k+.5,0.,1.),1.);}'}));m.frustumCulled=false;fishScene.add(m)}
+function renderFish(){const l=lens(),pr=gl.getPixelRatio(),need=l.k*pr*2*1.5,N=Math.min(nCap,need<800?1024:need<1500?1536:2048);
+ if(!cube||cube.width!==N){if(cube)cube.dispose();cube=new THREE.WebGLCubeRenderTarget(N,{generateMipmaps:true,minFilter:THREE.LinearMipmapLinearFilter});
+  // stejné barvy jako při kreslení přímo na obrazovku: tónování a sRGB už ve stěnách krychle
+  cube.isXRRenderTarget=true;cube.texture.colorSpace=THREE.SRGBColorSpace;cube.texture.internalFormat='RGBA8';
+  cubeCam=new THREE.CubeCamera(.05,1600,cube);cubeCam.coordinateSystem=gl.coordinateSystem;cubeCam.updateCoordinateSystem();fishU.env.value=cube.texture}
+ cubeCam.position.copy(cam.position);cubeCam.quaternion.copy(cam.quaternion);cubeCam.updateMatrixWorld(true);
+ starU.px.value=Math.max(.8,innerHeight/1000)*1.15*N/2/l.k;
+ for(const i of[0,1,2,3,5]){cube.texture.generateMipmaps=i===5;gl.setRenderTarget(cube,i);gl.render(scene,cubeCam.children[i])} // stěna 4 je za zády, mimo záběr
+ gl.setRenderTarget(null);fishU.c.value.set(l.x*pr,(innerHeight-l.y)*pr);fishU.k.value=l.k*pr;fishU.mx.value=l.max;gl.render(fishScene,fishCam)}
+
 function size(){const w=innerWidth,h=innerHeight;gl.setSize(w,h,false);cam.aspect=w/h;if(view!=='sal')orb.r=fit()}
 addEventListener('resize',size);
 let last=0,lst=5.1;const tmp=V(0,0,0),tc=new THREE.Color();
 function frame(now){const dt=Math.min(.1,(now-last)/1000||0);last=now;if(!calm){uni.t.value+=dt;lst+=dt*.004}
  sky(lst);uni.mix.value=Math.min(1,uni.mix.value+dt*1.1);walk(dt);
  if(fly){fly.k=Math.min(1,fly.k+dt*1.1);const k=ss(0,1,fly.k);me.pos.lerpVectors(fly.p0,fly.p1,k);me.pos.y+=Math.sin(k*PI)*Math.min(1.2,fly.p0.distanceTo(fly.p1)*.15);me.yaw=fly.y0+(fly.y1-fly.y0)*k;me.pitch=fly.q0+(fly.q1-fly.q0)*k;if(fly.k>=1)fly=null}
- const sh=SHOWS[uni.show.value],q=calm?1:Math.min(1,dt*2.4);glow+=(sh[2]-glow)*q;col.lerp(tc.setRGB(...sh[1]),q);
+ const sh=open?[0,[1,.95,.86],4.4]:SHOWS[uni.show.value],q=calm?1:Math.min(1,dt*2.4);glow+=(sh[2]-glow)*q;col.lerp(tc.setRGB(...sh[1]),q);
  const H=uni.house.value,ext=view==='sal'?0:1.6;hemi.color.copy(col);hemi.intensity=glow*.75+ext*.9;key.color.copy(col);key.intensity=glow*.9+ext*.8;lamp.intensity=.55+H*3.2;lampD.intensity=H*H*2.2;
  mGlow.color.setScalar(Math.min(1,H*1.9)*.62);azl.visible=uni.show.value===4&&uni.mix.value>.6;azl.children.forEach(o=>o.visible=view==='sal'||view==='rez'&&o.position.x<0);
- const nOn=(uni.show.value===0?uni.mix.value:uni.prev.value===0?1-uni.mix.value:0);starU.o.value=nOn;points.visible=nOn>0;starU.px.value=gl.getPixelRatio()*Math.min(2.2,Math.sqrt(80/cam.fov))*Math.max(.8,innerHeight/1000)*(view==='sal'?1:.45);
+ const nOn=(uni.show.value===0?uni.mix.value:uni.prev.value===0?1-uni.mix.value:0);starU.o.value=nOn;points.visible=nOn>0&&!open;conLines.visible=lines&&!open;dome.visible=!open;if(open)azl.visible=false;
+ outside.visible=open&&view==='sal';scene.fog=outside.visible?FOG:null;cam.far=outside.visible?1600:200;if(open&&!calm)for(const b of balloons)b.position.y=b.userData.y+Math.sin(uni.t.value*.35+b.userData.i*1.7)*.8;starU.px.value=gl.getPixelRatio()*Math.min(2.2,Math.sqrt(80/cam.fov))*Math.max(.8,innerHeight/1000)*(view==='sal'?1:.45);
  if(view==='sal'){cam.fov=me.fov;cam.near=.05;cam.up.set(0,1,0);cam.position.copy(me.pos);cam.rotation.set(me.pitch,me.yaw,0,'YXZ')}
  else{cam.fov=38;cam.near=1;if(view==='pudorys'){cam.up.set(0,0,-1);cam.position.set(orb.t.x,orb.r,orb.t.z)}else{cam.up.set(0,1,0);cam.position.set(orb.t.x+orb.r*Math.sin(orb.ph)*Math.sin(orb.th),orb.t.y+orb.r*Math.cos(orb.ph),orb.t.z+orb.r*Math.sin(orb.ph)*Math.cos(orb.th))}cam.lookAt(orb.t)}
  {const p=pad();if(view==='sal')cam.clearViewOffset();else cam.setViewOffset(innerWidth,innerHeight,0,(p.b-p.t)/2,innerWidth,innerHeight)}
  cam.updateProjectionMatrix();cam.updateMatrixWorld();
  for(const g of tags){g.e.hidden=g.view!==view;if(g.e.hidden)continue;tmp.copy(g.p).project(cam);const hw=g.e.offsetWidth/2+4;g.e.style.transform=`translate(${Math.max(hw,Math.min(innerWidth-hw,(tmp.x*.5+.5)*innerWidth))}px,${(.5-tmp.y*.5)*innerHeight}px) translate(-50%,-50%)`}
- gl.render(scene,cam);requestAnimationFrame(frame)}
+ if(inFish()){slow=dt>.045?slow+1:Math.max(0,slow-1);if(slow>5&&cube&&cube.width>512){nCap=Math.max(512,cube.width/2);slow=0}renderFish()}else gl.render(scene,cam);requestAnimationFrame(frame)}
 
 const s0=seats.find(s=>s.row===11&&s.b==='střed'&&s.no===9);
 me.seat=s0;me.pos.copy(eyeOf(s0));me.yaw=0;me.pitch=.16;
 setView('sal');size();gl.shadowMap.needsUpdate=true;requestAnimationFrame(frame);
-window.__p={me,cam,scene,gl,HALL,groundY,inside,seats,sit,setView,setShow,stand,orb,uni};
+window.__p={me,cam,scene,gl,HALL,groundY,inside,seats,sit,setView,setShow,stand,orb,uni,outside,setOpen};
 }
 
 </script>
