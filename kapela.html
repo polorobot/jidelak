@@ -4287,13 +4287,15 @@ function pose(a,beat,time,dt,cam){
   if(role==='apoza'){for(let i=0;i<r.bones.length;i++){r.bones[i].quaternion.identity();r.up(i)}r.bones[0].position.set(0,.95,0);for(let i=0;i<r.bones.length;i++)r.up(i)}
   else if(role==='bici'){
     const R=around(SONG.rh,b),L=around(SONG.lh,b),Kk=around(SONG.kick,b),w=e=>KIT[e.p].hit,m3=p=>mulv(p,1/k);
-    const tgt=e=>{const u=e.dp/(e.dp+e.dq||1),t=sst(.15,.85,u),p=lerp3(w(e.p),w(e.q),t),g=e.dp+e.dq,q=u**.8;return{p,h:Math.min(.34,.1+.2*g)*mix(.75,1.15,P.energy)*(1-(2*q-1)**2)*mix(.7,1.15,e.q.v)}};
+    const tgt=e=>{const u=e.dp/(e.dp+e.dq||1),P0=w(e.p),P1=w(e.q),dd=hyp(P1[0]-P0[0],P1[1]-P0[1],P1[2]-P0[2]),lk=clamp((dd-.15)/.3),t=mix(sst(.15,.85,u),sst(.02,.98,u),lk),p=lerp3(P0,P1,t),g=e.dp+e.dq,q=u**.8;return{pr:lk*Math.sin(PI*t),p,h:Math.min(.34,.1+.2*g)*mix(.75,1.15,P.energy)*(1-(2*q-1)**2)*mix(.7,1.15,e.q.v)}};
     const tr=tgt(R),tL=tgt(L),cx=ease('cx',(tr.p[0]*.6+tL.p[0]*.4),7),bang=pl*E;
     hips(0,(.52+.095)/k,0,.06,clamp(cx*.35,-.3,.3)*.4,0);torso(.13+.05*bang-.03*ref,clamp(cx*.8,-.4,.4),clamp(-cx*.08,-.1,.1)+.02*n1);
     head(.02+(.17+.22*ref)*(pl-.35)*E+.05,clamp(-cx*.25,-.25,.25)+.18*n2*(1-ref*.5),.07*Math.sin(PI*bt2)*E*.7+.04*n1);
     for(const [Sd,s,t] of [['Right',-1,tr],['Left',1,tL]]){const ar=r.arm[Sd],tip=m3([t.p[0],t.p[1]+t.h,t.p[2]]),sh=r.P(Sd+'Arm'),f=norm([tip[0]-(sh[0]+s*.12),0,tip[2]-sh[2]+.12]),pt=-.22+t.h*2.6,u=norm([f[0]*Math.cos(pt),Math.sin(pt),f[2]*Math.cos(pt)]);
-      const q=basis(u,orth([-s*.25,-1,0],u)).multiply(inv(basis(ar.c,ar.n))),W=sub(sub(tip,qv(q,sub(ar.H(.07,0,.024),ar.wr))),mulv(u,.265));
-      r.ikArm(Sd,W,q,[s*.75,-.55,-.45]);r.curl(Sd,[.75,.72,.82,.86,.88])}
+      const q=basis(u,orth([-s*.25,-1,0],u)).multiply(inv(basis(ar.c,ar.n))),W0=sub(sub(tip,qv(q,sub(ar.H(.07,0,.024),ar.wr))),mulv(u,.265)),rw=sub(W0,sh),rl=hyp(...rw),mr=.38,W=add(W0,rw,t.pr*smax(0,mr-rl,.05)/rl);
+      /* loket se kolem osy rameno-zápěstí natáčí plynule, aby při rychlém přesahu na činel nepřeskočil */
+      let po=[s*.75,-.55,-.45];{const d=norm(sub(W,sh)),pj=sub(po,mulv(d,dot(po,d))),k0='lo'+Sd,o=S[k0];let v=pj;if(o){const oo=sub(o,mulv(d,dot(o,d)));v=lerp3(oo,pj,1-Math.exp(-dt*(7)))}S[k0]=norm(v);po=S[k0]}
+      r.ikArm(Sd,W,q,po);r.curl(Sd,[.75,.72,.82,.86,.88])}
     const kp=1-strike(Kk,.3,.16),hf=REC&&around(SONG.hf,b),open=hf?sst(.07,0,hf.dq)+(hf.dp<hf.p.d?sst(hf.p.d,hf.p.d-.07,hf.dp):0):0,hp=REC?1-clamp(open):pulse(b/1,1);
     r.foot('Right',-.13/k,.47/k,-.08,mix(.34,.06,kp),.045);r.foot('Left',.42/k,.32/k,.3,REC?.03+.2*(1-hp):ref?.16*(1-hp):.05,.045);
     jaw=.12*ref*pl+.03;brow=.5*ref*pl;
@@ -4404,7 +4406,7 @@ const STRIH=[
   [31.5,'dron',{let:'oblet'}],[35,'krk',{kdo:'solova'}],[38,'ruka',{kdo:'bas',co:'hmat'}],
   [40,'pres',{kdo:'bici'}],[43.5,'tvar',{kdo:'bas',y:.55,dy:-.2,d:1}],[46,'polocelek',{kdo:'zpev',y:.4,dy:-.5,nizko:1}],
   [48,'celek',{z:5.6,k:6.6,x:-1.6,x2:1.4,y:.55}],[50.5,'ruka',{kdo:'rytmicka',co:'struny'}],[51,'ruka',{kdo:'solova',co:'struny'}],[51.5,'krk',{kdo:'bas'}],
-  [54,'tvar',{kdo:'rytmicka',y:.3,d:.85}],[54.5,'tvar',{kdo:'solova',y:-.35,d:.85}],[55,'tvar',{kdo:'bas',y:.35,d:.85}],[55.5,'tvar',{kdo:'bici',y:-.45,d:1.15}],
+  [54,'tvar',{kdo:'rytmicka',y:.3,d:.85}],[54.5,'tvar',{kdo:'solova',y:-.35,d:.85}],[55,'tvar',{kdo:'bas',y:.35,d:.85}],[55.5,'polocelek',{kdo:'bici',y:.12,dy:.05}],
   [56,'mikrofon',{}],[58,'cinel',{kde:'ride'}],[59.5,'dvojice',{}],[61,'pres',{kdo:'solova'}],[62.5,'ruka',{kdo:'bici'}],
   [64,'dron',{let:'odlet'}],[68.4,'tvar',{kdo:'zpev',y:-.15,dy:.2,d:.8}]];
 /* nabídka pro ruční přepínání */
